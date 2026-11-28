@@ -1,0 +1,163 @@
+// Airports at their real locations, each with a runway, terminal, tower and hangars, private jets and
+// helicopters parked on the apron. Walk up and press F (CAR on touch) to steal one, then fly it.
+// Jet: stick up/down pitches (pull back to climb), left/right banks; JUMP = more throttle, DODGE = less;
+// FIRE launches missiles. Helicopter: stick moves, JUMP climbs, DODGE descends. F again to bail out.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { G, clamp, damp, angDiff, freeTree } from './util.js';
+import { Geo, CH } from './geo.js';
+import { makeHeli } from './rig.js';
+
+const M = 111320;
+// [name, lat, lon, runway heading in degrees]
+export const AIRPORTS = [
+  ['London Heathrow', 51.4700, -0.4543, 90], ['Paris Charles de Gaulle', 49.0097, 2.5479, 85], ['New York JFK', 40.6413, -73.7781, 130], ['Tokyo Haneda', 35.5494, 139.7798, 160],
+  ['Dubai International', 25.2532, 55.3657, 120], ['Sydney Kingsford Smith', -33.9399, 151.1753, 160], ['Mumbai Chhatrapati Shivaji', 19.0896, 72.8656, 90], ['Lagos Murtala Muhammed', 6.5774, 3.3212, 180],
+  ['Los Angeles LAX', 33.9416, -118.4085, 90], ['Singapore Changi', 1.3644, 103.9915, 20], ['Hong Kong', 22.3080, 113.9185, 70], ['Frankfurt', 50.0379, 8.5622, 70], ['Amsterdam Schiphol', 52.3105, 4.7683, 0],
+  ['Madrid Barajas', 40.4983, -3.5676, 140], ['Rome Fiumicino', 41.8003, 12.2389, 160], ['Istanbul', 41.2753, 28.7519, 170], ['Cairo', 30.1219, 31.4056, 50], ['Johannesburg O. R. Tambo', -26.1367, 28.2411, 30],
+  ['Nairobi Jomo Kenyatta', -1.3192, 36.9278, 60], ['São Paulo Guarulhos', -23.4356, -46.4731, 90], ['Rio de Janeiro Galeão', -22.8090, -43.2506, 100], ['Mexico City', 19.4361, -99.0719, 50],
+  ['Toronto Pearson', 43.6777, -79.6248, 60], ['Chicago O’Hare', 41.9742, -87.9073, 90], ['San Francisco', 37.6213, -122.3790, 120], ['Beijing Capital', 40.0799, 116.6031, 180], ['Shanghai Pudong', 31.1443, 121.8083, 170],
+  ['Delhi Indira Gandhi', 28.5562, 77.1000, 100], ['Bangkok Suvarnabhumi', 13.6900, 100.7501, 10], ['Seoul Incheon', 37.4602, 126.4407, 150], ['Moscow Sheremetyevo', 55.9726, 37.4146, 70],
+  ['Buenos Aires Ezeiza', -34.8222, -58.5358, 110], ['Cape Town', -33.9715, 18.6021, 10], ['Accra Kotoka', 5.6052, -0.1668, 30], ['Abuja Nnamdi Azikiwe', 9.0068, 7.2632, 40], ['Miami', 25.7959, -80.2870, 90],
+  ['Washington Dulles', 38.9531, -77.4565, 10], ['Berlin Brandenburg', 52.3667, 13.5033, 70], ['Athens', 37.9364, 23.9445, 30], ['Kuala Lumpur', 2.7456, 101.7099, 140],
+];
+// flatten the ground under every airport (a 1.8 km pad at the local ground height)
+for (const a of AIRPORTS) Geo.features.push({ lat: a[1], lon: a[2], r: 1900, pad: 'auto' });
+
+let mats = null;
+function MATS() {
+  if (mats) return mats;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#2c2e31'; x.fillRect(0, 0, 64, 512); x.fillStyle = '#e8e8e0';
+  for (let y = 0; y < 512; y += 64) x.fillRect(30, y, 4, 34); x.fillRect(2, 0, 3, 512); x.fillRect(59, 0, 3, 512);
+  const rw = new THREE.CanvasTexture(c); rw.wrapS = rw.wrapT = THREE.RepeatWrapping; rw.repeat.set(1, 12); rw.anisotropy = 8;
+  const S = (col, r = 0.6, m = 0.2) => new THREE.MeshStandardMaterial({ color: col, roughness: r, metalness: m });
+  mats = { runway: new THREE.MeshStandardMaterial({ map: rw, roughness: 0.85 }), apron: S(0x8a8c88, 0.9, 0), glass: new THREE.MeshPhysicalMaterial({ color: 0x6a8aa0, roughness: 0.06, metalness: 0.6, clearcoat: 1 }),
+    white: S(0xeeeeea, 0.45, 0.1), grey: S(0x9ea2a6, 0.5, 0.4), dark: S(0x24282c, 0.5, 0.4), jet: new THREE.MeshPhysicalMaterial({ color: 0xf4f4f2, roughness: 0.25, metalness: 0.3, clearcoat: 1 }),
+    trim: S(0x1a3a6a, 0.4, 0.3), window: S(0x0c1014, 0.1, 0.6), grass: S(0x5a7a3a, 1, 0) };
+  return mats;
+}
+// a business jet: lathed fuselage, swept wings, T-tail, two rear engines
+export function makeJet(trim = 0x1a3a6a) {
+  const m = MATS(), root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const pts = [[0.01, -8], [0.6, -7.4], [1.0, -5.5], [1.15, -2], [1.15, 3], [1.0, 5.2], [0.6, 6.6], [0.01, 7.3]].map(([r, z]) => new THREE.Vector2(r, z));
+  const fus = new THREE.LatheGeometry(pts, 20); fus.rotateX(Math.PI / 2); const f = new THREE.Mesh(fus, m.jet); f.castShadow = true; body.add(f);
+  const trimM = new THREE.MeshStandardMaterial({ color: trim, roughness: 0.4, metalness: 0.3 });
+  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(1.17, 1.17, 9, 20, 1, true).rotateX(Math.PI / 2), trimM); stripe.scale.set(1, 0.18, 1); stripe.position.set(0, -0.35, 0); body.add(stripe);
+  const wing = new THREE.Shape(); wing.moveTo(0, 1.6); wing.lineTo(7.8, -1.4); wing.lineTo(8.1, -2.3); wing.lineTo(0, -1.4); wing.closePath();
+  for (const s of [-1, 1]) { const g = new THREE.ExtrudeGeometry(wing, { depth: 0.22, bevelEnabled: false }); g.rotateX(Math.PI / 2); if (s < 0) g.scale(-1, 1, 1); const w = new THREE.Mesh(g, m.jet); w.position.set(0, -0.55, 0.4); w.castShadow = true; body.add(w);
+    const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 2.6, 14).rotateX(Math.PI / 2), m.grey); eng.position.set(s * 1.55, 0.45, -4.6); body.add(eng); }
+  const fin = new THREE.Shape(); fin.moveTo(0, 0); fin.lineTo(2.2, 0); fin.lineTo(3.2, 2.6); fin.lineTo(2.2, 2.6); fin.closePath();
+  const fg = new THREE.ExtrudeGeometry(fin, { depth: 0.18, bevelEnabled: false }); fg.rotateY(-Math.PI / 2); const fm = new THREE.Mesh(fg, trimM); fm.position.set(0.09, 0.9, -7.8); body.add(fm);
+  const hs = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.12, 1.1), m.jet); hs.position.set(0, 3.45, -7.0); body.add(hs);
+  const win = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.85, 0.45, 1.1).rotateX(1.25), m.window); win.position.set(0, 0.35, 5.6); body.add(win);
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.CircleGeometry(0.16, 10), m.window); w.position.set(s * 1.14, 0.3, 3.4 - i * 1.0); w.rotation.y = s * Math.PI / 2; body.add(w); }
+  for (const [x, z] of [[0, 4.6], [-1.6, -0.2], [1.6, -0.2]]) { const g = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 10).rotateZ(Math.PI / 2), m.dark); g.position.set(x, -1.5, z); body.add(g); const st = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.6, 0.08), m.grey); st.position.set(x, -1.15, z); body.add(st); }
+  root.userData = { body, kind: 'jet' }; return root;
+}
+function makeCivHeli(col) {
+  const h = makeHeli(); const paint = new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.3, metalness: 0.4, clearcoat: 1 });
+  h.root.traverse(o => { if (o.isMesh && o.material && o.material.color && o.material.color.getHex() === 0x151a22) o.material = paint; }); h.beam.visible = false; h.root.userData = { kind: 'heli', rotor: h.rotor }; return h.root;
+}
+
+export class Air {
+  constructor() { this.live = new Map(); this.t = 0; this.craft = []; this.jets = []; this.missileT = 0; }
+  local(a) { const cosB = Geo.cosB; return { x: a[2] * M * cosB - Geo.ox * CH, z: -a[1] * M - Geo.oz * CH }; }
+  build(a) {
+    const m = MATS(), { x, z } = this.local(a), g0 = Geo.height(x, z), hd = a[3] * Math.PI / 180, grp = new THREE.Group(), parts = new Map(), solids = [];
+    const put = (geo, mat, lx, ly, lz, solid = false) => { geo.translate(lx, ly, lz); if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(geo.index ? geo.toNonIndexed() : geo);
+      if (solid) { geo.computeBoundingBox(); const b = geo.boundingBox, c = Math.cos(hd), s = Math.sin(hd), cs = [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]].map(([u, v]) => [x + u * c + v * s, z - u * s + v * c]);
+        solids.push({ minx: Math.min(...cs.map(q => q[0])), maxx: Math.max(...cs.map(q => q[0])), minz: Math.min(...cs.map(q => q[1])), maxz: Math.max(...cs.map(q => q[1])), miny: g0 + b.min.y, maxy: g0 + b.max.y, rings: [new Float32Array(cs.flat())], solid: true, until: 1e12, airport: a[0] }); } };
+    const box = (w, h, d, mat, lx, ly, lz, solid) => put(new THREE.BoxGeometry(w, h, d), mat, lx, ly + h / 2, lz, solid);
+    // runway along local z, a parallel taxiway, the apron, terminal, tower, hangars
+    const rw = new THREE.PlaneGeometry(45, 3000); rw.rotateX(-Math.PI / 2); put(rw, m.runway, 0, 0.06, 0);
+    box(23, 0.1, 2600, m.apron, -90, 0, 0); box(260, 0.12, 420, m.apron, -260, 0, 0); box(560, 0.05, 3200, m.grass, -150, -0.02, 0);
+    for (const zz of [-1100, 0, 1100]) box(70, 0.11, 18, m.apron, -45, 0, zz);
+    box(70, 18, 380, m.glass, -430, 0, 0, true); box(74, 1.2, 384, m.white, -430, 18, 0); for (let i = 0; i < 6; i++) box(30, 6, 4, m.grey, -385, 4, -150 + i * 60, false);
+    box(9, 52, 9, m.white, -380, 0, 260, true); box(16, 6, 16, m.glass, -380, 52, 260, true); box(17, 1, 17, m.dark, -380, 58, 260);
+    for (const zz of [-260, -180]) { const hg = new THREE.CylinderGeometry(24, 24, 60, 20, 1, false, -Math.PI / 2, Math.PI); hg.rotateX(Math.PI / 2); hg.scale(1, 0.75, 1); put(hg, m.grey, -330, 0, zz); solids.push(...[]); }
+    for (const [mat, list] of parts) { const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.receiveShadow = true; mesh.castShadow = mat !== m.runway && mat !== m.apron && mat !== m.grass; grp.add(mesh); }
+    grp.position.set(x, g0, z); grp.rotation.y = hd; G.scene.add(grp); for (const s of solids) G.world.dyn.push(s);
+    // aircraft parked on the apron, nose toward the runway
+    const craft = [], toW = (lx, lz) => [x + lx * Math.cos(hd) + lz * Math.sin(hd), z - lx * Math.sin(hd) + lz * Math.cos(hd)];
+    const trims = [0x1a3a6a, 0x6a1a1a, 0x1a1a1a, 0x8a6a1a];
+    for (let i = 0; i < 3; i++) { const [wx, wz] = toW(-230, -130 + i * 55); craft.push(this.spawn('jet', wx, wz, hd + Math.PI / 2, g0, trims[i])); }
+    for (let i = 0; i < 2; i++) { const [wx, wz] = toW(-250, 120 + i * 40); craft.push(this.spawn('heli', wx, wz, hd + Math.PI / 2, g0, [0xd8301e, 0x2a6ab8][i])); }
+    return { a, grp, solids, craft };
+  }
+  spawn(kind, x, z, yaw, g0, col) {
+    const root = kind === 'jet' ? makeJet(col) : makeCivHeli(col); root.position.set(x, g0 + (kind === 'jet' ? 1.65 : 1.5), z); root.rotation.order = 'YXZ'; root.rotation.y = yaw; G.scene.add(root);
+    const c = { kind, root, pos: root.position, vel: new THREE.Vector3(), yaw, pitch: 0, roll: 0, speed: 0, thr: 0, hp: 100, parked: true, dead: false };
+    this.craft.push(c); return c;
+  }
+  // parked aircraft near the player (for stealing)
+  nearest(p, r = 8) { let best = null, bd = r; for (const c of this.craft) { if (c.dead || c.flown === G.player) continue; const d = c.pos.distanceTo(p); if (d < bd) { bd = d; best = c; } } return best; }
+  drop(B) { G.scene.remove(B.grp); freeTree(B.grp); G.world.dyn = G.world.dyn.filter(d => d.airport !== B.a[0]); for (const c of B.craft) if (c !== G.player.craft) { G.scene.remove(c.root); freeTree(c.root); c.dead = true; } this.craft = this.craft.filter(c => !c.dead); }
+  update(dt) {
+    const p = G.player ? G.player.pos : null; if (!p) return;
+    this.t -= dt;
+    if (this.t <= 0) { this.t = 2;
+      for (const [k, B] of this.live) { const l = this.local(B.a); if (Math.hypot(l.x - p.x, l.z - p.z) > 4000) { this.drop(B); this.live.delete(k); } }
+      for (const a of AIRPORTS) { if (this.live.has(a[0])) continue; const l = this.local(a); const d = Math.hypot(l.x - p.x, l.z - p.z); if (d < 3000) { this.live.set(a[0], this.build(a)); if (d < 2600) G.ui.toast(a[0], 'Airport: steal a jet or a helicopter (F / CAR)'); } }
+    }
+    for (const c of this.craft) if (c.kind === 'heli' && c.root.userData.rotor) c.root.userData.rotor.rotation.y += dt * (c.flown ? 32 : 0);
+    // abandoned in flight: it glides down and crashes
+    for (const c of this.craft.slice()) if (c.loose && !c.dead) { c.vel.y -= 9.8 * dt; c.pos.addScaledVector(c.vel, dt); c.root.rotation.x += dt * 0.3; if (c.pos.y < G.world.groundAt(c.pos.x, c.pos.z) + 1 || G.world.insideAny(c.pos)) this.crash(c); }
+    this.updateJets(dt);
+  }
+  // ---------- flying ----------
+  fly(c, dt, I) {
+    const pl = G.player, cam = G.camera;
+    if (c.dead) return;
+    const g = G.world.groundAt(c.pos.x, c.pos.z);
+    if (c.kind === 'jet') {
+      // throttle, pitch, bank; speed buys lift; bank turns
+      c.thr = clamp(c.thr + ((I.down.jump ? 1 : 0) - (I.down.dodge ? 1 : 0)) * 0.6 * dt + (c.thr < 0.55 && !I.down.dodge ? 0.25 * dt : 0), 0, 1);
+      const pitchIn = -I.my, rollIn = I.mx, onGround = c.pos.y < g + 1.8;
+      c.speed += (c.thr * 30 - 0.0028 * c.speed * c.speed - Math.sin(c.pitch) * 22 - (onGround && I.down.dodge ? 14 : 0)) * dt; c.speed = Math.max(0, c.speed);
+      const lift = clamp((c.speed - 38) / 30, 0, 1);
+      c.pitch = clamp(c.pitch + pitchIn * 1.1 * dt * (onGround ? (c.speed > 42 ? 1 : 0) : 1), onGround ? 0 : -1.2, 0.85);
+      if (!onGround) { c.roll = clamp(c.roll + rollIn * 2.2 * dt, -1.3, 1.3); if (Math.abs(rollIn) < 0.1) c.roll = damp(c.roll, 0, 1.6, dt); c.yaw -= Math.sin(c.roll) * 0.75 * dt * clamp(c.speed / 60, 0.3, 1.4); }
+      else { c.roll = damp(c.roll, 0, 6, dt); c.yaw -= rollIn * 0.8 * dt * clamp(c.speed / 20, 0, 1); }
+      if (lift < 1 && !onGround) c.pitch = damp(c.pitch, -0.35, (1 - lift) * 1.2, dt);       // stall: the nose drops
+      const f = new THREE.Vector3(Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch));
+      c.vel.copy(f).multiplyScalar(c.speed); c.vel.y -= (1 - lift) * 9; c.pos.addScaledVector(c.vel, dt);
+      if (c.pos.y < g + 1.65) { if (c.vel.y < -9 || Math.abs(c.roll) > 0.6) return this.crash(c); c.pos.y = g + 1.65; c.pitch = Math.max(c.pitch, 0); }
+      c.root.rotation.set(-c.pitch, c.yaw, -c.roll);
+      if (Math.random() < dt * 30 * c.thr) G.vfx.emit('glow', new THREE.Vector3(-1.55, 0.45, -6).applyEuler(c.root.rotation).add(c.pos), { n: 1, speed: 0.2, life: 0.08, size: 0.6, color: 0xffa060 });
+      if (c.speed > 50 && Math.random() < dt * 6) G.vfx.emit('steam', new THREE.Vector3(Math.sign(Math.random() - 0.5) * 8, -0.5, -1.5).applyEuler(c.root.rotation).add(c.pos), { n: 1, speed: 0, life: 0.6, size: 0.4 });
+    } else {
+      // helicopter: move where the stick points (relative to the camera), climb and descend on buttons
+      const fx = -Math.sin(pl.camYaw), fz = -Math.cos(pl.camYaw), wx = fx * I.my + -fz * I.mx, wz = fz * I.my + fx * I.mx;
+      const vy = (I.down.jump ? 9 : 0) - (I.down.dodge ? 9 : 0);
+      c.vel.x = damp(c.vel.x, wx * 38, 1.2, dt); c.vel.z = damp(c.vel.z, wz * 38, 1.2, dt); c.vel.y = damp(c.vel.y, vy, 2.5, dt);
+      c.pos.addScaledVector(c.vel, dt); if (c.pos.y < g + 1.5) { if (c.vel.y < -12) return this.crash(c); c.pos.y = g + 1.5; c.vel.y = Math.max(0, c.vel.y); }
+      const hs = Math.hypot(c.vel.x, c.vel.z); if (hs > 2) c.yaw += angDiff(c.yaw, Math.atan2(c.vel.x, c.vel.z)) * Math.min(1, 1.8 * dt);
+      const lx = c.vel.x * Math.cos(c.yaw) - c.vel.z * Math.sin(c.yaw), lz = c.vel.x * Math.sin(c.yaw) + c.vel.z * Math.cos(c.yaw);
+      c.pitch = damp(c.pitch, lz * 0.012, 4, dt); c.roll = damp(c.roll, -lx * 0.015, 4, dt); c.root.rotation.set(c.pitch, c.yaw, c.roll); c.speed = hs;
+      if (c.pos.y < g + 12 && Math.random() < dt * 20) G.vfx.emit('dust', new THREE.Vector3(c.pos.x + (Math.random() - 0.5) * 10, g + 0.3, c.pos.z + (Math.random() - 0.5) * 10), { n: 1, speed: 4, life: 1, size: 2 });
+    }
+    // hitting a building ends the flight
+    if (G.world.insideAny(c.pos)) return this.crash(c);
+    // missiles
+    c.fireT = (c.fireT || 0) - dt;
+    if ((I.hit.attack || (I.down.attack && c.fireT <= -0.4)) && c.fireT <= 0) { c.fireT = 0.45; const f = new THREE.Vector3(0, 0, 1).applyEuler(c.root.rotation), s = (c.side = -(c.side || 1));
+      const from = new THREE.Vector3(s * (c.kind === 'jet' ? 2.5 : 1.6), -1, c.kind === 'jet' ? 1 : 1.5).applyEuler(c.root.rotation).add(c.pos); const W = G.weapons;
+      const m = W.rocketMesh(true); m.position.copy(from); m.lookAt(from.clone().add(f)); G.scene.add(m); W.projectiles.push({ w: { kind: 'rocket', speed: 110, blast: 8, dmg: 150, id: 'airmissile' }, m, vel: f.clone().multiplyScalar(110).add(c.vel), life: 5, bounces: 0, age: 0.3, prev: from.clone() });
+      G.audio.gun && G.audio.gun('rocket', c.pos); }
+    pl.pos.copy(c.pos); pl.vel.copy(c.vel);
+  }
+  crash(c) { c.dead = true; G.fx.explosion(c.pos.clone(), 2); G.ents.blast(c.pos, 14, 120, 14); G.scene.remove(c.root); this.craft = this.craft.filter(q => q !== c); const pl = G.player; if (pl.craft === c) { pl.exitCraft(true); pl.damage(60); } }
+  // six stars: attack jets make strafing runs and fire missiles
+  updateJets(dt) {
+    const W = G.wanted, pl = G.player; if (!W || W.level < 6) { for (const j of this.jets) { G.scene.remove(j.m); } this.jets.length = 0; return; }
+    this.missileT -= dt; if (this.missileT <= 0 && this.jets.length < 2) { this.missileT = 22 + Math.random() * 10; const a = Math.random() * Math.PI * 2, m = makeJet(0x3a4a3a); m.scale.setScalar(1.1); G.scene.add(m);
+      const from = pl.pos.clone().add(new THREE.Vector3(Math.sin(a) * 1400, 140, Math.cos(a) * 1400)); m.position.copy(from); const dir = pl.pos.clone().setY(pl.pos.y + 90).sub(from).normalize(); m.lookAt(from.clone().add(dir)); this.jets.push({ m, dir, fired: 0 }); G.ui.toast('Attack jets inbound!', 'Get under cover'); }
+    for (let i = this.jets.length - 1; i >= 0; i--) { const j = this.jets[i]; j.m.position.addScaledVector(j.dir, 130 * dt); const d = Math.hypot(j.m.position.x - pl.pos.x, j.m.position.z - pl.pos.z);
+      if (d < 420 && j.fired < 4 && Math.random() < dt * 6) { j.fired++; G.weapons.enemyShot(j.m.position.clone(), pl.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 14, 0, (Math.random() - 0.5) * 14)), { kind: 'rocket', speed: 120, blast: 9, dmg: 70 }); }
+      if (j.m.position.distanceTo(pl.pos) > 1700) { G.scene.remove(j.m); freeTree(j.m); this.jets.splice(i, 1); } }
+  }
+  // keep trees and houses off the runways and aprons
+  reservedAt(x, z) { for (const a of AIRPORTS) { const l = this.local(a), dx = x - l.x, dz = z - l.z; if (Math.abs(dx) > 2000 || Math.abs(dz) > 2000) continue; const hd = a[3] * Math.PI / 180, c = Math.cos(hd), s = Math.sin(hd), lx = dx * c - dz * s, lz = dx * s + dz * c; if (lx > -500 && lx < 60 && Math.abs(lz) < 1620) return true; } return false; }
+  // for the radar and the local map
+  markers(x, z, r) { const out = []; for (const a of AIRPORTS) { const l = this.local(a); if (Math.abs(l.x - x) < r && Math.abs(l.z - z) < r) out.push({ x: l.x, z: l.z, name: a[0] }); } return out; }
+}

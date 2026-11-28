@@ -196,7 +196,8 @@ export class Car {
     if (this === G.player.car) return;
     if (this.infected > 0 && this.ai !== 'none') {            // hijacked by the virus: drives itself, badly
       this.boost = 1.2; this.drive(dt, 1, Math.sin(G.time * 1.7 + this.gen * 3 + this.pos.x) * 0.8, false);
-    } else if (this.ai === 'traffic') this.traffic(dt);
+    } else if (G.events && G.events.drive(this, dt)) { }
+    else if (this.ai === 'traffic') this.traffic(dt);
     else if (this.ai === 'road') this.road(dt);
     else if (this.ai === 'cop') G.wanted.driveCop(this, dt);
     else if (this.ai === 'leave' && City.inside(this.pos.x, this.pos.z)) { if (!this.joinRoad()) this.ai = 'none'; }
@@ -247,7 +248,7 @@ export class NPC {
   }
   shoot(target, dmg) {
     const from = _a.copy(this.pos).setY(this.pos.y + 1.4), to = _b.copy(target.pos).setY(target.pos.y + 1.1);
-    const sp = target.vel ? target.vel.length() : 0, hitc = clamp(0.8 - sp * 0.028, 0.08, 0.8);
+    const sp = target.vel ? target.vel.length() : 0, dd = this.pos.distanceTo(target.pos), hitc = clamp(0.62 - sp * 0.03 - Math.max(0, dd - 25) * 0.008, 0.05, 0.62) * (target === G.player && G.player.swing ? 0.4 : 1);
     const ok = Math.random() < hitc; if (!ok) to.add(_c.set(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).multiplyScalar(4));
     G.vfx.tracer(from, to, 0xffd890, 0.035); G.vfx.emit('glow', from, { n: 1, speed: 0, life: 0.06, size: 0.6, color: 0xffc070 }); G.audio.shot(this.pos);
     if (this.soldier) dmg *= 1.5;
@@ -260,7 +261,7 @@ export class NPC {
     if (this.gun && visible) {
       const keep = d > 22 ? 6 : d < 9 ? -3.5 : 0; this.moveTo(tp.x, tp.z, Math.abs(keep), dt); if (keep < 0) { this.vel.x *= -1; this.vel.z *= -1; }
       this.yaw += angDiff(this.yaw, Math.atan2(tp.x - this.pos.x, tp.z - this.pos.z)) * Math.min(1, 10 * dt);
-      if (this.cool <= 0 && d < 70) { this.cool = 0.9 + Math.random() * 1.3; this.shoot(target, this.kind === 'cop' ? 5 + G.wanted.level : 6); }
+      if (this.cool <= 0 && d < 60) { this.cool = 1.1 + Math.random() * 1.5; this.shoot(target, this.kind === 'cop' ? 3 + G.wanted.level * 0.7 : 5); }
     } else if (d > 1.7 || Math.abs(dy) > 2.5) this.moveTo(tp.x, tp.z, this.heavy ? 4.6 : 6.2, dt);
     else {
       this.moveTo(tp.x, tp.z, 0, dt); this.yaw = Math.atan2(tp.x - this.pos.x, tp.z - this.pos.z);
@@ -288,7 +289,9 @@ export class NPC {
     } else if (this.state === 'stagger') { this.t -= dt; this.vel.x *= 0.85; this.vel.z *= 0.85; if (this.t <= 0) this.state = this.kind === 'ped' ? 'flee' : 'walk'; this.t = this.t <= 0 ? 6 : this.t; }
     else if (active) {
       const dp = Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z), sees = !pl.invisible && dp < 60 && Math.abs(pl.pos.y - p.y) < 45;
-      if (this.infected > 0) {                                    // berserk: attack whoever is closest
+      // street events: gangs and police fighting each other (unless you get in their face)
+      if (this.foe && !this.foe.dead && this.foe.state !== 'down' && this.foe.pos.distanceTo(p) < 80 && !(this.kind === 'thug' && this.alert && dp < 12)) this.fight(this.foe, dt, G.world.los(_a.copy(p).setY(p.y + 1.5), _b.copy(this.foe.pos).setY(this.foe.pos.y + 1)));
+      else if (this.infected > 0) {                                    // berserk: attack whoever is closest
         const o = G.ents.nearest(p, 30, n => n !== this && n.infected <= 0); if (o) this.fight(o, dt, true); else this.wander(dt, 2);
         const s = G.ents.nearest(p, 3.2, n => n !== this && n.infected <= 0); if (s && Math.random() < dt * 1.5) s.infect(this.gen + 1);
       } else if (this.burning > 0) { this.wander(dt, 6.5); if (Math.random() < dt * 2) this.sgn = -this.sgn; }
@@ -409,8 +412,8 @@ export class Ents {
       if (urban && traffic < this.q.cars * (real ? 1.4 : 1)) { const s = real ? this.cityRoadSpot(60, 180) : this.roadSpot(70, 190); if (s) this.addCar(this.carType(), PAINT[Math.random() * PAINT.length | 0], false, s); }
       if (urban && peds < this.q.peds * (real ? 1.5 : 1)) { const s = real ? this.cityWalkSpot(30, 110) : this.walkSpot(35, 120); if (s) { const n = this.addNPC('ped', s.x, s.z); if (s.e !== undefined) n.path = { e: s.e, dir: s.dir, s: s.s, side: s.side }; } }
       for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i], d = Math.hypot(c.pos.x - pl.x, c.pos.z - pl.z); if (c.base && d < 1600 && !(c.dead && c.deadT > 25)) continue; if (c !== G.player.car && (d > (real ? 230 : 260) || (c.dead && c.deadT > 25) || (c.ai === 'none' && !c.touched && d > 140))) { c.remove(); this.cars.splice(i, 1); } }
-      for (let i = this.npcs.length - 1; i >= 0; i--) { const n = this.npcs[i], d = Math.hypot(n.pos.x - pl.x, n.pos.z - pl.z); if (n.base && d < 1600 && !(n.dead && n.deadT > 30)) continue; if (d > (n.kind === 'thug' ? 260 : 190) || (n.dead && n.deadT > 9) || (n.kind === 'cop' && G.wanted.level === 0 && d > 70)) { n.remove(); this.npcs.splice(i, 1); } }
-      for (let i = this.gangs.length - 1; i >= 0; i--) { const g = this.gangs[i], alive = g.members.filter(m => !m.dead && this.npcs.includes(m)); if (!alive.length) { if (g.members.some(m => m.dead)) G.onGangCleared(); this.gangs.splice(i, 1); } else { g.x = alive[0].pos.x; g.z = alive[0].pos.z; } }
+      for (let i = this.npcs.length - 1; i >= 0; i--) { const n = this.npcs[i], d = Math.hypot(n.pos.x - pl.x, n.pos.z - pl.z); if ((n.base && d < 1600 || n.event && d < 400) && !(n.dead && n.deadT > 30)) continue; if (d > (n.kind === 'thug' ? 260 : 190) || (n.dead && n.deadT > 9) || (n.kind === 'cop' && G.wanted.level === 0 && d > 70)) { n.remove(); this.npcs.splice(i, 1); } }
+      for (let i = this.gangs.length - 1; i >= 0; i--) { const g = this.gangs[i], alive = g.members.filter(m => !m.dead && this.npcs.includes(m)); if (!alive.length) { if (g.members.some(m => m.dead)) { G.onGangCleared(); G.events && G.events.pay(1500, 'Crew cleared'); } this.gangs.splice(i, 1); } else { g.x = alive[0].pos.x; g.z = alive[0].pos.z; } }
     }
     this.gangT -= dt; if (this.gangT <= 0 && urban) { this.gangT = 22 + Math.random() * 20; if (this.gangs.length < 2 && G.wanted.level < 4) this.spawnGang(); }
     for (const c of this.cars) c.update(dt);
@@ -470,8 +473,8 @@ function contact(a, b) {
 export class Wanted {
   constructor() { this.heat = 0; this.level = 0; this.state = 'none'; this.seen = false; this.unseen = 0; this.searchT = 0; this.last = V(); this.checkT = 0; this.spawnT = 0; this.heli = null; }
   crime(p) {
-    const before = this.level; this.heat = Math.min(26, this.heat + p); const T = [1.2, 3.5, 7, 12, 19]; let l = 0; for (const t of T) if (this.heat >= t) l++;
-    if (l > this.level) { this.level = l; if (!before) G.ui.toast('Police alerted', 'Break line of sight to lose them'); G.audio.siren(true); }
+    const before = this.level; this.heat = Math.min(34, this.heat + p); const T = [1.2, 3.5, 7, 12, 19, 27]; let l = 0; for (const t of T) if (this.heat >= t) l++;
+    if (l > this.level) { this.level = l; if (!before) G.ui.toast('Police alerted', 'Break line of sight and leave the search area'); else if (l === 6) G.ui.toast('SIX STARS', 'Total war: tanks, gunships and jets'); G.audio.siren(true); }
     if (this.level > 0) { this.last.copy(G.player.pos); this.unseen = Math.min(this.unseen, 2); if (this.state !== 'pursuit') { this.state = 'pursuit'; this.searchT = 0; } }
   }
   clearAll(msg = true) {
@@ -497,21 +500,29 @@ export class Wanted {
     if (this.checkT <= 0) {
       this.checkT = 0.3; let seen = false; const eye = _b.copy(pl.pos).setY(pl.pos.y + 1.2);
       if (!pl.invisible) {
-        for (const n of E.npcs) { if (n.kind !== 'cop' || n.dead) continue; n.canSee = n.pos.distanceTo(pl.pos) < 95 && n.frozen <= 0 && G.world.los(_a.copy(n.pos).setY(n.pos.y + 1.6), eye); seen = seen || n.canSee; }
-        for (const c of E.cars) if (c.ai === 'cop' && c.emp <= 0 && c.pos.distanceTo(pl.pos) < 130 && G.world.los(_a.copy(c.pos).setY(c.pos.y + 1.4), eye)) seen = true;
-        if (this.heli && !this.heli.down && this.heli.pos.distanceTo(pl.pos) < 260 && G.world.los(this.heli.pos, eye)) seen = true;
+        const fov = (px, pz, yaw, dist, near) => { if (dist < near) return true; const dx = pl.pos.x - px, dz = pl.pos.z - pz; return (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / (Math.hypot(dx, dz) || 1) > 0.25; };
+        const hidden = pl.mode === 'foot' && pl.swims;
+        for (const n of E.npcs) { if (n.kind !== 'cop' || n.dead) continue; const d = n.pos.distanceTo(pl.pos); n.canSee = !hidden && d < 75 && n.frozen <= 0 && (n.canSee || fov(n.pos.x, n.pos.z, n.yaw, d, 14)) && G.world.los(_a.copy(n.pos).setY(n.pos.y + 1.6), eye); seen = seen || n.canSee; }
+        for (const c of E.cars) if (c.ai === 'cop' && c.emp <= 0) { const d = c.pos.distanceTo(pl.pos); if (!hidden && d < (this.seen ? 110 : 80) && fov(c.pos.x, c.pos.z, c.yaw, d, 18) && G.world.los(_a.copy(c.pos).setY(c.pos.y + 1.4), eye)) seen = true; }
+        if (this.heli && !this.heli.down) { const h = this.heli, hd = Math.hypot(h.pos.x - pl.pos.x, h.pos.z - pl.pos.z); if (hd < (G.sky.night > 0.5 ? 45 : 70) + (this.seen ? 40 : 0) && G.world.los(h.pos, eye)) seen = true; }
       } else for (const n of E.npcs) n.canSee = false;
       this.seen = seen;
     }
-    if (this.seen) { this.state = 'pursuit'; this.unseen = 0; this.searchT = 0; this.last.copy(pl.pos); }
-    else { this.unseen += dt; if (this.unseen > 5) { this.state = 'search'; this.searchT += dt; if (this.searchT > 16 + this.level * 4) { this.clearAll(); return; } } }
+    if (this.seen) { this.state = 'pursuit'; this.unseen = 0; this.searchT = 0; this.escapeT = 0; this.last.copy(pl.pos); }
+    else {
+      this.unseen += dt; this.searchR = 70 + this.level * 25;
+      if (this.unseen > 2.5) { this.state = 'search'; this.searchT += dt;
+        const out = Math.hypot(pl.pos.x - this.last.x, pl.pos.z - this.last.z) > this.searchR;
+        this.escapeT = out ? (this.escapeT || 0) + dt : Math.max(0, (this.escapeT || 0) - dt * 0.5);
+        if (this.escapeT > 2 + this.level * 0.8 || this.searchT > 30 + this.level * 6) { this.escapeT = 0; this.clearAll(); return; } }
+    }
     // reinforcements arrive by road, out of sight where possible
     this.spawnT -= dt; const units = E.cars.filter(c => c.ai === 'cop').length + E.npcs.filter(n => n.kind === 'cop' && !n.dead).length / 2;
-    if (this.spawnT <= 0 && units < this.level * 1.5 + (this.level > 2 ? 1 : 0)) {
+    if (this.spawnT <= 0 && this.state === 'pursuit' && units < this.level * 1.3 + (this.level > 2 ? 1 : 0)) {
       this.spawnT = 3.5; let s = City.inside(pl.pos.x, pl.pos.z) ? E.cityRoadSpot(110, 190) : E.roadSpot(110, 190);
       if (!s) { const a = Math.random() * TAU; s = { x: pl.pos.x + Math.sin(a) * 150, z: pl.pos.z + Math.cos(a) * 150, dir: 0 }; if (Geo.height(s.x, s.z) < 0.5) s = null; }
       if (s) { const reg = E.regKey, tanks = E.cars.filter(c => c.ai === 'cop' && c.m.tank && !c.dead).length, r = Math.random();
-        const type = this.level >= 5 && tanks < 2 && r < 0.5 ? 'tank' : this.level >= 4 && r < 0.45 ? 'army_truck' : this.level >= 3 && r < 0.5 ? 'swat' : this.level > 3 ? 'sport' : reg === 'india' || reg === 'gulf' ? 'suv' : reg === 'uk' ? 'hatch' : 'sedan';
+        const type = this.level >= 5 && tanks < (this.level >= 6 ? 3 : 1) && r < (this.level >= 6 ? 0.6 : 0.4) ? 'tank' : this.level >= 4 && r < 0.45 ? 'army_truck' : this.level >= 3 && r < 0.5 ? 'swat' : this.level > 3 ? 'sport' : reg === 'india' || reg === 'gulf' ? 'suv' : reg === 'uk' ? 'hatch' : 'sedan';
         const c = E.addCar(type, 0xf4f4f0, type === 'tank' || type === 'army_truck' ? false : type === 'swat' ? false : true, s); c.ai = 'cop'; c.hp = type === 'tank' ? 1400 : type === 'army_truck' ? 400 : type === 'swat' ? 500 : 140; c.yaw = Math.atan2(pl.pos.x - s.x, pl.pos.z - s.z);
         if (type === 'tank' || type === 'army_truck') G.ui.toast(type === 'tank' ? 'TANK INCOMING' : 'The army has been called in', type === 'tank' ? 'Use rockets, the railgun or your powers' : 'Soldiers on the way'); }
     }
@@ -536,14 +547,14 @@ export class Wanted {
   updateHeli(dt) {
     const h = this.heli, pl = G.player; h.m.rotor.rotation.y += dt * 30;
     if (h.down) { h.vel.y -= 14 * dt; h.pos.addScaledVector(h.vel, dt); h.m.root.rotation.y += dt * 5; h.m.root.rotation.z += dt; if (h.pos.y < Geo.height(h.pos.x, h.pos.z) + 1) { G.fx.explosion(h.pos.clone(), 2); G.ents.blast(h.pos, 14, 80, 14); G.scene.remove(h.m.root); freeTree(h.m.root); this.heli = null; this.heliCool = 35; } else { G.vfx.emit('fire', h.pos, { n: 2, speed: 2, life: 0.5, size: 1.6 }); G.vfx.emit('smoke', h.pos, { n: 2, speed: 2, life: 2.5, size: 2 }); } return; }
-    const tgt = _a.copy(this.seen ? pl.pos : this.last); tgt.y = Math.max(tgt.y + 55, Geo.height(tgt.x, tgt.z) + 70); if (h.leave) tgt.set(h.pos.x + 400, h.pos.y + 200, h.pos.z);
+    h.orbit = (h.orbit ?? Math.random() * 6) + dt * 0.18; const tgt = _a.copy(this.seen ? pl.pos : this.last).add(_b.set(Math.sin(h.orbit) * 65, 0, Math.cos(h.orbit) * 65)); tgt.y = Math.max(tgt.y + 34, Geo.height(tgt.x, tgt.z) + 40); if (h.leave) tgt.set(h.pos.x + 400, h.pos.y + 200, h.pos.z);
     _b.subVectors(tgt, h.pos); const d = _b.length(); h.vel.lerp(_b.multiplyScalar(Math.min(1, 34 / (d || 1))), 1 - Math.exp(-1.2 * dt)); h.pos.addScaledVector(h.vel, dt);
     h.m.root.rotation.y = Math.atan2(pl.pos.x - h.pos.x, pl.pos.z - h.pos.z); h.m.beam.lookAt(pl.pos); h.m.beam.rotateX(Math.PI / 2); h.m.beam.visible = G.sky.night > 0.3;
     G.audio.heli(h.pos.distanceTo(pl.pos));
     if (h.leave && h.pos.distanceTo(pl.pos) > 500) { G.scene.remove(h.m.root); freeTree(h.m.root); this.heli = null; G.audio.heli(1e9); return; }
     if (h.hp < 70 && Math.random() < dt * 12) G.vfx.emit('smoke', h.pos, { n: 1, speed: 1, life: 2, size: 1.4, color: 0x222222 });
-    h.cool -= dt; if (!h.leave && this.level >= 4 && this.seen && h.cool <= 0) { h.cool = 0.3 + (Math.random() < 0.2 ? 2 : 0); NPC.prototype.shoot.call({ pos: h.pos, kind: 'cop' }, pl, 3 + (this.level - 4) * 2); }
-    h.rkt = (h.rkt ?? 6) - dt; if (!h.leave && this.level >= 5 && this.seen && h.rkt <= 0) { h.rkt = 7 + Math.random() * 3; for (const s of [-1, 1]) G.weapons.enemyShot(h.pos.clone().add(_a.set(s * 2, -1.5, 0)), pl.pos.clone().setY(pl.pos.y + 0.5).add(_b.set((Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6)), { kind: 'rocket', speed: 70, blast: 7, dmg: 60 }); G.ui.toast('Incoming missiles!'); }
+    h.cool -= dt; if (!h.leave && this.level >= 4 && this.seen && h.cool <= 0) { h.cool = 0.55 + (Math.random() < 0.3 ? 2.5 : 0); NPC.prototype.shoot.call({ pos: h.pos, kind: 'cop' }, pl, 3 + (this.level - 4) * 2); }
+    h.rkt = (h.rkt ?? 6) - dt; if (!h.leave && this.level >= 5 && this.seen && h.rkt <= 0) { h.rkt = (this.level >= 6 ? 5 : 9) + Math.random() * 3; for (const s of [-1, 1]) G.weapons.enemyShot(h.pos.clone().add(_a.set(s * 2, -1.5, 0)), pl.pos.clone().setY(pl.pos.y + 0.5).add(_b.set((Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6)), { kind: 'rocket', speed: 70, blast: 7, dmg: 60 }); G.ui.toast('Incoming missiles!'); }
   }
   hitHeli(dmg) { const h = this.heli; if (!h || h.down) return; h.hp -= dmg; G.ui.toast && h.hp > 0 && h.hp < 60 && !h.warned && (h.warned = true, G.ui.toast('Helicopter is smoking', 'Keep firing!')); if (h.hp <= 0) { h.down = true; G.fx.explosion(h.pos.clone(), 1); G.ui.toast('Helicopter down'); this.crime(3); } }
 }

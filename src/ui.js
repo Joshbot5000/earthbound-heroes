@@ -103,7 +103,7 @@ export class UI {
     $('ars-done').onclick = () => this.closeArsenal(); $('ars-reset').onclick = () => { G.weapons.setLoadout(DEFAULT_LOADOUT); this.renderArsenal(); };
     $('p-ars').onclick = () => { G.setPause(false); this.openArsenal(); };
     // HUD skeleton
-    $('stars').innerHTML = '<i>★</i>'.repeat(5);
+    $('stars').innerHTML = '<i>★</i>'.repeat(6);
     this.pw = [0, 1, 2].map(i => { const b = document.createElement('button'); b.className = 'pw glass'; b.innerHTML = `<kbd>${'QRX'[i]}</kbd><b></b><small></small><u></u>`; $('powers').appendChild(b); hold(b, 'p' + (i + 1)); return b; });
     $('keys').innerHTML = HELP.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
     $('b-map').onclick = () => G.openMap(); $('b-pause').onclick = () => G.setPause(true); $('b-hero').onclick = () => G.cycleHero();
@@ -168,19 +168,21 @@ export class UI {
       $('wpn').style.display = cw ? 'block' : 'none';
       if (cw) { $('wammo').innerHTML = W.reloadT > 0 ? 'Reloading' : `${W.ammo[cw.id]}<small> / ${cw.mag}</small>`; $('wrl').style.width = (W.reloadT > 0 ? (1 - W.reloadT / cw.reload) * 100 : cw.charge ? Math.min(1, W.chargeT / cw.charge) * 100 : 0) + '%'; }
     }
+    if (G.events) $('cash').textContent = '$' + Math.round(G.events.cash).toLocaleString();
     $('hp').firstChild.style.width = clamp(p.hp, 0, 100) + '%'; $('en').firstChild.style.width = p.energy + '%';
     p.hero.powers.forEach((d, i) => { const c = G.powers.cd[i]; this.pw[i].lastChild.style.height = (c > 0 ? c / d.cd * 100 : p.energy < d.cost ? 100 : 0) + '%'; });
     if (this.tAcc < 0.2) return; this.tAcc = 0;
-    const st = $('stars'); for (let i = 0; i < 5; i++) st.children[i].className = i < w.level ? 'on' : ''; st.className = w.state === 'search' ? 'search' : ''; st.style.display = w.level ? 'flex' : 'none';
-    const car = p.mode === 'car'; $('speedo').style.display = car ? 'block' : 'none'; if (car) $('speedo').firstChild.textContent = Math.round(Math.abs(p.car.vf) * 3.6);
-    const near = !car && p.nearestCar(), pr = $('prompt'); $('t-use').style.display = (near || car) ? 'grid' : 'none'; $('t-use').textContent = car ? 'EXIT' : 'CAR';
-    pr.style.display = (near || car) && !this.touch ? 'block' : 'none'; pr.textContent = car ? 'F · Leave car    E · Leap out' : 'F · Drive';
+    const st = $('stars'); for (let i = 0; i < 6; i++) st.children[i].className = i < w.level ? (i === 5 ? 'on six' : 'on') : ''; st.className = w.state === 'search' ? 'search' : ''; st.style.display = w.level ? 'flex' : 'none';
+    const air = p.mode === 'air', car = p.mode === 'car'; $('speedo').style.display = car || air ? 'block' : 'none'; if (car) $('speedo').firstChild.textContent = Math.round(Math.abs(p.car.vf) * 3.6); else if (air && p.craft) $('speedo').firstChild.textContent = Math.round(p.craft.speed * 3.6) + ' · ' + Math.round(p.craft.pos.y - G.world.groundAt(p.craft.pos.x, p.craft.pos.z)) + 'm';
+    const plane = p.mode === 'foot' && G.air && G.air.nearest(p.pos, 9), near = !car && !air && (plane || p.nearestCar()), pr = $('prompt'); $('t-use').style.display = (near || car || air) ? 'grid' : 'none'; $('t-use').textContent = car || air ? 'EXIT' : plane ? 'FLY' : 'CAR';
+    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out' : car ? 'F · Leave car    E · Leap out' : plane ? 'F · Steal aircraft' : 'F · Drive';
     const lat = Geo.toLat(p.pos.z), lon = Geo.toLon(p.pos.x), nc = Geo.nearestCity(lat, lon), c = nc.city, sea = Geo.land(lat, lon) < 0.5;
     const inCity = c && nc.km < Geo.cityRadiusKm(c[3]);
     const real = City.inside(p.pos.x, p.pos.z), street = real ? City.roadName(p.pos.x, p.pos.z) : '', lm = Landmarks.nearest(p.pos.x, p.pos.z, 160);
     $('place').textContent = real ? `${lm || street || (City.maskAt(p.pos.x, p.pos.z) === 0 ? 'River' : City.active.name)} · ${City.active.name}` : !c ? (sea ? 'Open ocean' : 'Wilderness') : inCity ? `${lm ? lm + ' · ' : ''}${c[0]}, ${c[4]}` : `${sea ? 'At sea · ' : ''}${nc.km < 10 ? nc.km.toFixed(1) : Math.round(nc.km)} km from ${c[0]}`;
     const wx = G.sky.override ? { label: 'Whiteout', temp: -12 } : G.sky.w;
     $('meta').textContent = `${G.sky.localTime(lon)} local · ${wx.label} ${wx.temp}°C${G.sky.w.live ? '' : ' (est.)'} · ${Math.abs(lat).toFixed(3)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(3)}°${lon >= 0 ? 'E' : 'W'}`;
+    { const g = $('gps'), n = G.nav; if (n && n.target) { g.style.display = 'block'; const d = n.distance(); g.textContent = `▲ ${n.target.name} · ${d > 950 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 10) * 10 + ' m'}`; } else g.style.display = 'none'; }
     this.radar();
   }
   radar() { const p = G.player; this.paint(this.mini, 264, 264, p.pos.x, p.pos.z, 264 / 340, true); }
@@ -192,9 +194,9 @@ export class UI {
     const real = City.active && City.inside(cx, cz), ch = G.world.chunkAt(cx, cz), urban = ch && ch.urban;
     x.fillStyle = Geo.height(cx, cz) < 0 ? '#0d2a44' : real || urban ? '#3b3f47' : '#22301f'; x.fillRect(0, 0, W, H);
     if (!real && !round) { // open land: shade by height so hills and coast read
-      const st = Math.max(6, 10 / k); for (let gz = -Rz; gz < Rz; gz += st) for (let gx = -Rx; gx < Rx; gx += st) { const h = Geo.height(cx + gx, cz + gz); x.fillStyle = h < 0 ? '#0f3352' : `hsl(${100 - Math.min(60, h / 30)},${Math.max(10, 28 - h / 80)}%,${Math.min(40, 16 + h / 60)}%)`; x.fillRect(W / 2 + gx * k, H / 2 + gz * k, st * k + 0.8, st * k + 0.8); } }
+      const st = Math.max(6, 6 / k); for (let gz = -Rz; gz < Rz; gz += st) for (let gx = -Rx; gx < Rx; gx += st) { const h = Geo.height(cx + gx, cz + gz); x.fillStyle = h < 0 ? '#0f3352' : `hsl(${100 - Math.min(60, h / 30)},${Math.max(10, 28 - h / 80)}%,${Math.min(40, 16 + h / 60)}%)`; x.fillRect(W / 2 + gx * k, H / 2 + gz * k, st * k + 0.8, st * k + 0.8); } }
     if (real) {
-      const C = City.active, st = Math.max(3, 2.2 / k); for (let gz = -Rz; gz < Rz; gz += st) for (let gx = -Rx; gx < Rx; gx += st) { const m = City.maskAt(cx + gx, cz + gz); if (m === 1 || m === 6) continue; x.fillStyle = m === 0 ? '#163a5a' : m === 3 ? '#8a7a50' : '#2f5a2a'; x.fillRect(W / 2 + gx * k, H / 2 + gz * k, st * k + 0.6, st * k + 0.6); }
+      const C = City.active, st = Math.max(3, (round ? 2.2 : 4) / k); for (let gz = -Rz; gz < Rz; gz += st) for (let gx = -Rx; gx < Rx; gx += st) { const m = City.maskAt(cx + gx, cz + gz); if (m === 1 || m === 6) continue; x.fillStyle = m === 0 ? '#163a5a' : m === 3 ? '#8a7a50' : '#2f5a2a'; x.fillRect(W / 2 + gx * k, H / 2 + gz * k, st * k + 0.6, st * k + 0.6); }
       const Rr = C.r; x.strokeStyle = round ? '#6a6f78' : '#9aa0aa'; x.lineCap = 'round'; x.lineJoin = 'round';
       for (let gx = Math.floor((cx - Rx) / 192); gx <= Math.floor((cx + Rx) / 192); gx++) for (let gz = Math.floor((cz - Rz) / 192); gz <= Math.floor((cz + Rz) / 192); gz++) for (const e of C.eHome.get(gx + ',' + gz) || []) { const w = [0, 15, 13, 11.5, 10, 8.5, 7, 6, 4.5, 0, 6, 2.6, 2.6][Rr.cls[e]]; if (!w) continue; x.lineWidth = Math.max(1, w * k); x.beginPath(); for (let j = Rr.ps[e]; j < Rr.ps[e + 1]; j++) { const [a, b] = T(Rr.v[j * 2], Rr.v[j * 2 + 1]); j === Rr.ps[e] ? x.moveTo(a, b) : x.lineTo(a, b); } x.stroke(); }
     } else if (urban || (!round && Geo.urban(cx, cz) > 0.2)) { x.fillStyle = '#23262c'; for (let gx = Math.floor((cx - Rx) / BLOCK); gx <= Math.ceil((cx + Rx) / BLOCK); gx++) for (let gz = Math.floor((cz - Rz) / BLOCK); gz <= Math.ceil((cz + Rz) / BLOCK); gz++) { if (!round && Geo.urban(gx * BLOCK, gz * BLOCK) < 0.2) continue; const [a, b] = T(gx * BLOCK + 7, gz * BLOCK + 7); x.fillRect(a, b, (BLOCK - 14) * k, (BLOCK - 14) * k); } }
@@ -208,13 +210,20 @@ export class UI {
     for (const n of G.ents.npcs) if (!n.dead && n.kind !== 'ped') dot(n.pos.x, n.pos.z, n.kind === 'cop' ? '#4f8dff' : '#ff4455', 4);
     for (const c of G.world.chunks.values()) for (const o of c.orbs) if (Math.abs(o[0] - cx) < Rx && Math.abs(o[2] - cz) < Rz) dot(o[0], o[2], '#66f6ff', 3);
     for (const g of G.ents.gangs) { const dx = g.x - px, dz = g.z - pz, d = Math.hypot(dx, dz), m = round ? Math.min(d, R - 8) : d; const [a, b] = T(px + dx / (d || 1) * m, pz + dz / (d || 1) * m); x.strokeStyle = '#ff4455'; x.lineWidth = 3; x.beginPath(); x.arc(a, b, 9 + Math.sin(G.time * 5) * 2, 0, 7); x.stroke(); }
+    { const w = G.wanted; if (w.level > 0 && w.state === 'search') { const [a, c] = T(w.last.x, w.last.z); x.lineWidth = round ? 3 : 4; x.strokeStyle = (G.realTime || G.time) % 0.8 < 0.4 ? 'rgba(255,60,70,0.9)' : 'rgba(70,120,255,0.9)'; x.fillStyle = 'rgba(255,60,70,0.12)'; x.beginPath(); x.arc(a, c, (w.searchR || 100) * k, 0, 7); x.fill(); x.stroke(); }
+      else if (w.level > 0) { x.strokeStyle = (G.realTime || G.time) % 0.6 < 0.3 ? 'rgba(255,60,70,0.55)' : 'rgba(70,120,255,0.55)'; x.lineWidth = 6; x.strokeRect(3, 3, W - 6, H - 6); } }
     if (G.bases) for (const b of G.bases.markers(cx, cz, R * 1.4)) { const [a, c] = T(b.x, b.z); const inR = round ? Math.hypot(a - W / 2, c - H / 2) < W / 2 - 6 : true; const [ax, az] = inR ? [a, c] : [W / 2 + (a - W / 2) / Math.hypot(a - W / 2, c - H / 2) * (W / 2 - 10), H / 2 + (c - H / 2) / Math.hypot(a - W / 2, c - H / 2) * (W / 2 - 10)];
-      x.fillStyle = b.cleared ? '#7a8a6a' : '#e8c040'; x.strokeStyle = '#000'; x.lineWidth = 2; x.beginPath(); x.rect(ax - 6, az - 6, 12, 12); x.fill(); x.stroke(); x.fillStyle = '#000'; x.font = '900 10px system-ui'; x.textAlign = 'center'; x.fillText('★', ax, az + 4);
-      if (!round) { x.font = '600 13px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(b.cleared ? 'Military base (cleared)' : 'Military base', ax, az - 12); x.fillStyle = '#ffe9a0'; x.fillText(b.cleared ? 'Military base (cleared)' : 'Military base', ax, az - 12); } }
+      x.fillStyle = b.cleared ? '#7a8a6a' : b.camp ? '#ff7a3a' : '#e8c040'; x.strokeStyle = '#000'; x.lineWidth = 2; x.beginPath(); x.rect(ax - 6, az - 6, 12, 12); x.fill(); x.stroke(); x.fillStyle = '#000'; x.font = '900 10px system-ui'; x.textAlign = 'center'; x.fillText('★', ax, az + 4);
+      if (!round) { x.font = '600 13px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; const nm = (b.camp ? 'Bandit camp' : 'Military base') + (b.cleared ? ' (cleared)' : ''); x.strokeText(nm, ax, az - 12); x.fillStyle = '#ffe9a0'; x.fillText(nm, ax, az - 12); } }
     if (!round) { // landmark labels
       x.font = '600 13px system-ui'; x.textAlign = 'center';
       for (const L of Landmarks.within(cx, cz, R * 1.2)) { const [a, b] = T(L.x, L.z); if (a < -60 || b < -20 || a > W + 60 || b > H + 20) continue; x.fillStyle = '#ffd24a'; x.beginPath(); x.moveTo(a, b - 9); x.lineTo(a + 6, b); x.lineTo(a, b + 9); x.lineTo(a - 6, b); x.fill(); x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(L.name, a, b - 14); x.fillStyle = '#fff'; x.fillText(L.name, a, b - 14); }
     }
+    if (G.air) for (const ap of G.air.markers(cx, cz, R * 1.4)) { const [a, c] = T(ap.x, ap.z); x.fillStyle = '#5ac8ff'; x.strokeStyle = '#000'; x.lineWidth = 2; x.beginPath(); x.arc(a, c, 8, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#000'; x.font = '900 11px system-ui'; x.textAlign = 'center'; x.fillText('✈', a, c + 4); if (!round) { x.font = '600 13px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(ap.name, a, c - 12); x.fillStyle = '#bfe8ff'; x.fillText(ap.name, a, c - 12); } }
+    if (G.events) for (const e of G.events.markers()) { const [a0, c0] = T(e.x, e.z); let a = a0, c = c0; if (round) { const dd = Math.hypot(a - W / 2, c - H / 2); if (dd > W / 2 - 10) { a = W / 2 + (a - W / 2) / dd * (W / 2 - 10); c = H / 2 + (c - H / 2) / dd * (W / 2 - 10); } }
+      x.fillStyle = '#ff3a4a'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, c, 7 + Math.sin((G.realTime || 0) * 6) * 1.5, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.font = '900 11px system-ui'; x.textAlign = 'center'; x.fillText('!', a, c + 4);
+      if (!round) { x.font = '600 13px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(e.title, a, c - 13); x.fillStyle = '#ffb0b8'; x.fillText(e.title, a, c - 13); } }
+    if (G.nav) G.nav.draw(x, T, k, round);
     const [ax, az] = T(px, pz); x.translate(ax, az);
     x.rotate(-p.camYaw); x.fillStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, round ? W / 2 : 70, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); x.fill(); x.rotate(p.camYaw);
     if (!round) { const pulse = 14 + (G.realTime || 0) % 1.2 * 18; x.strokeStyle = p.hero.color; x.globalAlpha = 1 - ((G.realTime || 0) % 1.2) / 1.2; x.lineWidth = 3; x.beginPath(); x.arc(0, 0, pulse, 0, 7); x.stroke(); x.globalAlpha = 1; }
@@ -232,7 +241,11 @@ export class UI {
       const zoom = f => { L.k = clamp(L.k * f, 0.05, 6); };
       cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); L.ptr.set(e.pointerId, [e.clientX, e.clientY]); });
       cv.addEventListener('pointermove', e => { const q = L.ptr.get(e.pointerId); if (!q) return; if (L.ptr.size === 2) { const o = [...L.ptr.entries()].find(a => a[0] !== e.pointerId)[1], d0 = Math.hypot(q[0] - o[0], q[1] - o[1]), d1 = Math.hypot(e.clientX - o[0], e.clientY - o[1]); zoom(d1 / Math.max(1, d0)); } else { L.ox -= (e.clientX - q[0]) / L.k; L.oz -= (e.clientY - q[1]) / L.k; } L.ptr.set(e.pointerId, [e.clientX, e.clientY]); });
-      const up = e => L.ptr.delete(e.pointerId); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+      cv.addEventListener('pointerdown', e => { L.down = [e.clientX, e.clientY]; L.moved = 0; }, true);
+      cv.addEventListener('pointermove', e => { if (L.down) L.moved = Math.max(L.moved, Math.hypot(e.clientX - L.down[0], e.clientY - L.down[1])); }, true);
+      const up = e => { L.ptr.delete(e.pointerId); if (e.type === 'pointerup' && L.down && L.moved < 8 && L.ptr.size === 0) { const r = cv.getBoundingClientRect(), p = G.player, wx = p.pos.x + L.ox + (e.clientX - r.left - r.width / 2) / L.k, wz = p.pos.z + L.oz + (e.clientY - r.top - r.height / 2) / L.k;
+        const t = G.nav.target; if (t && Math.hypot(t.x - wx, t.z - wz) * L.k < 18) { G.nav.clear(); G.ui.toast('Route cleared'); } else { const lm = Landmarks.within(wx, wz, 30 / L.k + 20)[0]; G.nav.set(lm ? lm.x : wx, lm ? lm.z : wz, lm ? lm.name : null); } } L.down = null; };
+      cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
       cv.addEventListener('wheel', e => { zoom(Math.exp(-e.deltaY * 0.0015)); e.preventDefault(); }, { passive: false });
       $('lm-in').onclick = () => zoom(1.6); $('lm-out').onclick = () => zoom(1 / 1.6); $('lm-me').onclick = () => { L.ox = L.oz = 0; };
       $('lm-close').onclick = () => G.closeLocal(); $('lm-world').onclick = () => { G.closeLocal(); G.openMap(); };
@@ -240,7 +253,8 @@ export class UI {
     const p = G.player, lat = Geo.toLat(p.pos.z), lon = Geo.toLon(p.pos.x);
     $('lm-name').textContent = $('place').textContent; $('lm-sub').textContent = `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(4)}°${lon >= 0 ? 'E' : 'W'} · ${G.sky.localTime(lon)} local`;
   }
-  drawLocal() { const L = this.lm, cv = $('lmapC'), x = cv.getContext('2d'), p = G.player; x.setTransform(L.d, 0, 0, L.d, 0, 0); this.paint(x, cv.width / L.d, cv.height / L.d, p.pos.x + L.ox, p.pos.z + L.oz, L.k, false); }
+  // redraw only when the view changes (or twice a second for moving dots): zoomed-out maps are expensive to paint
+  drawLocal() { const L = this.lm, cv = $('lmapC'), x = cv.getContext('2d'), p = G.player, key = [L.k, L.ox, L.oz, cv.width, G.nav.target ? G.nav.target.x : 0].join(','), now = performance.now(); if (key === L.key && now - (L.at || 0) < 500) return; L.key = key; L.at = now; x.setTransform(L.d, 0, 0, L.d, 0, 0); this.paint(x, cv.width / L.d, cv.height / L.d, p.pos.x + L.ox, p.pos.z + L.oz, L.k, false); }
 }
 
 // ---------- globe ----------

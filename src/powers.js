@@ -66,7 +66,7 @@ export class Powers {
     const p = this.pl, v = p.vel, id = p.hero.id; this.retry -= dt;
     if (this.met) return this.meteorStep(dt);
     if (id === 'vesper') {
-      if (I.down.traverse && !p.swing && !p.zip && (I.hit.traverse || !p.grounded) && this.retry <= 0) {
+      if (I.down.traverse && !p.swing && !p.zip && (I.hit.traverse || (!p.grounded && (p.swingCD || 0) <= 0 && p.vel.y < 6)) && this.retry <= 0) {
         if (!p.startSwing(wish)) { this.retry = 0.2; if (I.hit.traverse && p.grounded) { v.y = 15; v.addScaledVector(wl > 0.1 ? wish : this.camF(true), 9); p.grounded = false; p.pos.y += 0.2; G.audio.jump(); } }
       }
       return false;

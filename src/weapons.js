@@ -14,8 +14,8 @@ export const WEAPONS = [
   { id: 'shotgun', name: 'Pump Shotgun', kind: 'hit', auto: false, dmg: 14, pellets: 9, rate: 1.3, mag: 8, reload: 2.6, spread: [0.075, 0.06], range: 55, recoil: 0.06, knock: 9, sound: 'shotgun', blurb: 'Clears a room. Sends people flying.' },
   { id: 'minigun', name: 'Minigun', kind: 'hit', auto: true, dmg: 14, rate: 28, mag: 400, reload: 4, spread: [0.045, 0.03], range: 180, recoil: 0.004, knock: 2.5, spin: 0.55, heavy: 0.62, sound: 'minigun', blurb: 'Spins up, then shreds cars.' },
   { id: 'sniper', name: 'Sniper Rifle', kind: 'hit', auto: false, dmg: 160, rate: 0.9, mag: 5, reload: 2.6, spread: [0.06, 0.0004], range: 600, recoil: 0.09, knock: 7, pierce: 3, zoom: 14, sound: 'sniper', blurb: 'Aim to scope in. Pierces three targets.' },
-  { id: 'rocket', name: 'Rocket Launcher', kind: 'rocket', auto: false, dmg: 170, rate: 0.9, mag: 1, reload: 1.5, spread: [0.01, 0.002], speed: 75, blast: 9, recoil: 0.08, sound: 'rocket', blurb: 'One rocket, one very bad day.' },
-  { id: 'swarm', name: 'Swarm Launcher', kind: 'swarm', auto: false, dmg: 95, rate: 0.5, mag: 4, reload: 2.8, spread: [0.2, 0.15], speed: 55, blast: 6, recoil: 0.05, sound: 'rocket', blurb: 'Four homing missiles lock onto cars, enemies and the helicopter.' },
+  { id: 'rocket', name: 'Rocket Launcher', kind: 'rocket', auto: false, dmg: 170, rate: 1.1, mag: 3, reload: 2.2, spread: [0.01, 0.002], speed: 75, blast: 9, recoil: 0.08, sound: 'rocket', blurb: 'One rocket, one very bad day.' },
+  { id: 'swarm', name: 'Swarm Launcher', kind: 'swarm', auto: false, dmg: 95, rate: 0.9, mag: 3, reload: 2.6, spread: [0.2, 0.15], speed: 55, blast: 6, recoil: 0.05, sound: 'rocket', blurb: 'Four homing missiles lock onto cars, enemies and the helicopter.' },
   { id: 'grenade', name: 'Grenade Launcher', kind: 'grenade', auto: false, dmg: 130, rate: 1.8, mag: 6, reload: 2.8, spread: [0.02, 0.01], speed: 34, blast: 7.5, recoil: 0.05, sound: 'thump', blurb: 'Bouncing grenades. Bank them round corners.' },
   { id: 'rail', name: 'Railgun', kind: 'rail', auto: false, dmg: 240, rate: 0.7, mag: 4, reload: 2.4, spread: [0.004, 0.0005], range: 500, recoil: 0.12, charge: 0.45, knock: 14, sound: 'rail', blurb: 'Charges, then punches a line through everything.' },
   { id: 'flame', name: 'Flamethrower', kind: 'flame', auto: true, dmg: 42, rate: 30, mag: 250, reload: 3.2, spread: [0.12, 0.1], range: 15, recoil: 0, sound: 'flame', blurb: 'Sets people and cars alight.' },
@@ -91,7 +91,7 @@ export class Weapons {
   select(i) {
     this.slot = clamp(i, 0, 5); this.reloadT = 0; this.chargeT = 0; this.spinV = 0;
     const w = this.current; this.attachModel(w); G.ui && G.ui.weaponChanged && G.ui.weaponChanged();
-    if (w) G.audio.click && G.audio.click();
+    if (w) { G.audio.click && G.audio.click(); if (this.ammo[w.id] <= 0) this.startReload(w); }
   }
   cycle(d) { this.select((this.slot + d + 6) % 6); }
   attachModel(w) {
@@ -119,6 +119,8 @@ export class Weapons {
     this.cool -= dt; this.firedT += dt; this.bloom = Math.max(0, this.bloom - dt * 3);
     this.aimK = damp(this.aimK, w && I.down.aim ? 1 : 0, 12, dt);
     if (I.hit.reload && w && this.ammo[w.id] < w.mag && this.reloadT <= 0) this.startReload(w);
+    // empty: reload by itself as soon as the last shot has left
+    if (this.autoReload && w && this.cool <= 0 && this.reloadT <= 0) { this.autoReload = false; if (this.ammo[w.id] < w.mag) this.startReload(w); }
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) { this.ammo[w.id] = w.mag; G.audio.click(); } }
     if (w && w.spin) { this.spinV = damp(this.spinV, firing ? 1 : 0, firing ? 1 / w.spin * 2.5 : 3, dt); if (this.held && this.held.userData.spinner) this.held.userData.spinner.rotation.z += this.spinV * dt * 45; if (firing && this.spinV < 0.85) G.audio.spin && G.audio.spin(); }
     if (w && w.charge) {
@@ -141,6 +143,7 @@ export class Weapons {
     const s = lerp(w.spread[0], w.spread[1], this.aimK) + this.bloom * 0.03 + extra;
     if (s > 0) { const u = _a.set(-_d.z, 0, _d.x).normalize(), v = _b.crossVectors(u, _d).normalize(), r = Math.sqrt(Math.random()) * s, t = Math.random() * 6.283; _d.addScaledVector(u, Math.cos(t) * r).addScaledVector(v, Math.sin(t) * r).normalize(); }
     // touch: nudge toward the nearest enemy near the crosshair
+    const hh = G.wanted.heli; if (hh && !hh.down && !(G.ui && G.ui.touch)) { _c.copy(hh.pos).sub(cam.position); const l = _c.length(); _c.multiplyScalar(1 / l); const a = Math.acos(clamp(_c.dot(_d), -1, 1)); if (a < 0.16 && l < 300) _d.lerp(_c, 0.6 * (1 - a / 0.16)).normalize(); }
     if (G.ui && G.ui.touch) { const t = this.assistTarget(cam.position, _d, 0.12, w.range || 150); if (t) { _c.copy(t.pos).setY(t.pos.y + 1.2).sub(cam.position).normalize(); _d.lerp(_c, 0.75).normalize(); } }
     return { o: cam.position.clone(), d: _d.clone() };
   }
@@ -160,7 +163,7 @@ export class Weapons {
   // ---------- firing ----------
   fire(w) {
     const p = G.player, muzzle = this.muzzlePos(V());
-    this.cool = 1 / w.rate; this.ammo[w.id] -= w.kind === 'swarm' ? w.mag : 1; this.firedT = 0;
+    this.cool = 1 / w.rate; this.ammo[w.id] -= 1; if (this.ammo[w.id] <= 0) this.autoReload = true; this.firedT = 0;
     if (w.kind !== 'flame') { this.flashMesh.position.copy(muzzle); this.flashMesh.quaternion.copy(G.camera.quaternion); this.flashMesh.rotateY(Math.PI); this.flashMesh.material.opacity = 1; this.flashMesh.scale.setScalar(w.kind === 'hit' ? (w.pellets ? 1.8 : 1) : 1.5); G.fx.flash(muzzle, 0xffc070, w.pellets ? 60 : 25, 0.06); }
     G.audio.gun && G.audio.gun(w.sound, p.pos);
     p.recoil = (p.recoil || 0) + w.recoil; this.bloom = Math.min(1, this.bloom + w.recoil * 6);

@@ -7,7 +7,7 @@ import { G, hash2, freeTree } from './util.js';
 import { Geo, CH } from './geo.js';
 import { City } from './city.js';
 
-const CELL = 4000, M = 111320;
+const CELL = 4000, CAMP = 1600, M = 111320, _v = new THREE.Vector3();
 let mats = null;
 function MATS() {
   if (mats) return mats;
@@ -22,24 +22,31 @@ function MATS() {
 export class Bases {
   constructor() { this.live = new Map(); this.t = 0; this.cleared = new Set(); try { this.cleared = new Set(JSON.parse(localStorage.getItem('eh.bases') || '[]')); } catch (e) { } this.near = null; }
   // the base (if any) in a 4 km world cell: lat/lon-anchored, so it does not move when the local origin does
-  site(i, j) {
-    const h = hash2(i, j, 991); if (h > 0.42) return null;
-    const lat = -(j + 0.2 + hash2(i, j, 17) * 0.6) * CELL / M, lon = (i + 0.2 + hash2(i, j, 31) * 0.6) * CELL / (M * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
+  // cached per origin: placement checks are called for every generated tree
+  site(i, j, camp) { const k = Geo.ox + ',' + Geo.oz + ':' + (camp ? 'c' : 'b') + i + ',' + j; if (!this._sc || this._sco !== Geo.ox + ',' + Geo.oz) { this._sc = new Map(); this._sco = Geo.ox + ',' + Geo.oz; } if (this._sc.has(k)) return this._sc.get(k); const r = this.site0(i, j, camp); this._sc.set(k, r); return r; }
+  reservedAt(x, z) { for (const s of this.sitesNear(x, z, 260)) if (Math.hypot(x - s.x, z - s.z) < (s.camp ? 22 : 110)) return true; return false; }
+  site0(i, j, camp) {
+    const cell = camp ? CAMP : CELL, h = hash2(i, j, camp ? 457 : 991); if (h > (camp ? 0.33 : 0.42)) return null;
+    const lat = -(j + 0.2 + hash2(i, j, camp ? 23 : 17) * 0.6) * cell / M, lon = (i + 0.2 + hash2(i, j, camp ? 41 : 31) * 0.6) * cell / (M * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
     const x = lon * M * Geo.cosB - Geo.ox * CH, z = -lat * M - Geo.oz * CH;
     if (Math.abs(x) > 40000 || Math.abs(z) > 40000) return null;
+    if (camp && G.air && G.air.markers(x, z, 2200).length) return null;
+    if (!camp && G.air && G.air.markers(x, z, 2500).length) return null;
     if (City.active && City.inside(x, z, 600)) return null;
     const g = Geo.height(x, z); if (g < 2 || Geo.urban(x, z) > 0.12) return null;
     // flat enough for a compound
     for (const [dx, dz] of [[80, 0], [-80, 0], [0, 80], [0, -80]]) if (Math.abs(Geo.height(x + dx, z + dz) - g) > 9) return null;
-    return { key: i + ',' + j, x, z, g };
+    return { key: (camp ? 'c' : '') + i + ',' + j, x, z, g, camp };
   }
   // every base within r metres of (x, z)
   sitesNear(x, z, r) {
-    const out = [], lat = Geo.toLat(z), lon = Geo.toLon(x), ci = Math.floor(lon * M * Math.max(0.2, Math.cos(lat * Math.PI / 180)) / CELL), cj = Math.floor(-lat * M / CELL), n = Math.ceil(r / CELL) + 1;
-    for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const s = this.site(i, j); if (s && Math.hypot(s.x - x, s.z - z) < r) out.push(s); }
+    const out = [], lat = Geo.toLat(z), lon = Geo.toLon(x);
+    for (const camp of [false, true]) { const cell = camp ? CAMP : CELL, ci = Math.floor(lon * M * Math.max(0.2, Math.cos(lat * Math.PI / 180)) / cell), cj = Math.floor(-lat * M / cell), n = Math.ceil(r / cell) + 1;
+      for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const s = this.site(i, j, camp); if (s && Math.hypot(s.x - x, s.z - z) < r) out.push(s); } }
     return out;
   }
   build(s) {
+    if (s.camp) return this.buildCamp(s);
     const m = MATS(), g = new THREE.Group(), parts = new Map(), solids = [], H = 80;
     const put = (geo, mat, x, y, z, ry = 0, solid = true) => { geo.rotateY(ry); geo.translate(x, y, z); if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(geo.index ? geo.toNonIndexed() : geo);
       if (solid) { geo.computeBoundingBox(); const b = geo.boundingBox; solids.push({ minx: s.x + b.min.x, maxx: s.x + b.max.x, minz: s.z + b.min.z, maxz: s.z + b.max.z, miny: s.g + b.min.y, maxy: s.g + b.max.y, solid: true, until: 1e12, base: s.key }); } };
@@ -73,6 +80,22 @@ export class Bases {
     }
     return { s, g, solids, units, cars, alerted: false };
   }
+  // a bandit camp: tents round a fire, crates, a pickup, five armed bandits
+  buildCamp(s) {
+    const m = MATS(), g = new THREE.Group(), parts = new Map(), put = (geo, mat, x, y, z, ry = 0) => { geo.rotateY(ry); geo.translate(x, y, z); if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(geo.index ? geo.toNonIndexed() : geo); };
+    const canvasM = mats.tent || (mats.tent = new THREE.MeshStandardMaterial({ color: 0x8a7a5a, roughness: 1, side: THREE.DoubleSide })), wood = mats.wood || (mats.wood = new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.9 }));
+    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.4, t = new THREE.ConeGeometry(2.8, 3, 4, 1, true); put(t, canvasM, Math.cos(a) * 9, 1.5, Math.sin(a) * 9, a); }
+    for (let i = 0; i < 6; i++) put(new THREE.BoxGeometry(1.1, 1.1, 1.1), wood, -6 + (i % 3) * 1.2, 0.55 + (i > 2 ? 1.1 : 0), 6);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; put(new THREE.CylinderGeometry(0.12, 0.12, 1.4, 6).rotateZ(Math.PI / 2), wood, Math.cos(a) * 0.6, 0.15, Math.sin(a) * 0.6, a); }
+    for (const [mat, list] of parts) { const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh); }
+    g.position.set(s.x, s.g, s.z); G.scene.add(g);
+    const units = [], cars = [];
+    if (!this.cleared.has(s.key)) {
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, n = G.ents.addNPC('thug', s.x + Math.cos(a) * 4, s.z + Math.sin(a) * 4, i === 0); n.gun = true; G.weapons.armNPC(n); n.state = 'idle'; n.base = s.key; units.push(n); }
+      const c = G.ents.addCar('suv', 0x5a4a3a, false, { x: s.x + 10, z: s.z - 8, dir: 0 }); c.ai = 'none'; c.occupied = false; c.base = s.key; c.touched = true; cars.push(c);
+    }
+    return { s, g, solids: [], units, cars, alerted: false, camp: true };
+  }
   drop(B) {
     G.scene.remove(B.g); freeTree(B.g); G.world.dyn = G.world.dyn.filter(d => d.base !== B.s.key);
     for (const n of B.units) if (!n.dead) { const i = G.ents.npcs.indexOf(n); if (i >= 0) { G.ents.npcs.splice(i, 1); n.remove(); } }
@@ -85,15 +108,17 @@ export class Bases {
       for (const [k, B] of this.live) if (!keys.has(k) || Math.hypot(B.s.x - p.x, B.s.z - p.z) > 1500) { this.drop(B); this.live.delete(k); }
       for (const s of near) if (!this.live.has(s.key) && Math.hypot(s.x - p.x, s.z - p.z) < 900) this.live.set(s.key, this.build(s));
       const closest = near.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-      if (closest && closest.key !== this.near && !this.cleared.has(closest.key)) { this.near = closest.key; G.ui.toast('Military base nearby', 'Restricted area: expect armed resistance'); }
+      if (closest && closest.key !== this.near && !this.cleared.has(closest.key) && Math.hypot(closest.x - p.x, closest.z - p.z) < 500) { this.near = closest.key; G.ui.toast(closest.camp ? 'Bandit camp nearby' : 'Military base nearby', closest.camp ? 'Armed and hostile' : 'Restricted area: expect armed resistance'); }
     }
     for (const B of this.live.values()) {
-      const inside = Math.abs(p.x - B.s.x) < 82 && Math.abs(p.z - B.s.z) < 82;
-      if (inside && !B.alerted && !this.cleared.has(B.s.key)) { B.alerted = true; G.ui.toast('Intruder alert!', 'The base is on alert'); G.wanted.crime(7.5); G.audio.siren && G.audio.siren(true); for (const c of B.cars) if (c.m.tank && !c.dead) { c.ai = 'cop'; c.occupied = true; } }
-      if (B.alerted && !this.cleared.has(B.s.key) && B.units.every(n => n.dead)) { this.cleared.add(B.s.key); try { localStorage.setItem('eh.bases', JSON.stringify([...this.cleared])); } catch (e) { } G.ui.toast('Base neutralised', '+500 renown'); if (G.stats) { G.stats.renown = (G.stats.renown || 0) + 500; G.stats.crews++; } }
-      const fl = B.g.children[B.g.children.length - 1]; if (fl) fl.rotation.y = Math.sin(G.time * 1.4) * 0.25;
+      if (B.camp) { if (Math.random() < dt * 20) G.vfx.emit('fire', _v.set(B.s.x, B.s.g + 0.4, B.s.z), { n: 1, speed: 0.6, life: 0.7, size: 0.9, spread: 0.6 }); if (Math.random() < dt * 4) G.vfx.emit('smoke', _v.set(B.s.x, B.s.g + 1.5, B.s.z), { n: 1, speed: 0.5, life: 3, size: 1.2 }); }
+      const inside = B.camp ? Math.hypot(p.x - B.s.x, p.z - B.s.z) < 40 : Math.abs(p.x - B.s.x) < 82 && Math.abs(p.z - B.s.z) < 82;
+      if (inside && !B.alerted && !this.cleared.has(B.s.key) && B.camp) { B.alerted = true; for (const n of B.units) n.alert = true; G.ui.toast('Bandit camp!', 'They have seen you'); }
+      else if (inside && !B.alerted && !this.cleared.has(B.s.key)) { B.alerted = true; G.ui.toast('Intruder alert!', 'The base is on alert'); G.wanted.crime(7.5); G.audio.siren && G.audio.siren(true); for (const c of B.cars) if (c.m.tank && !c.dead) { c.ai = 'cop'; c.occupied = true; } }
+      if (B.alerted && !this.cleared.has(B.s.key) && B.units.every(n => n.dead)) { this.cleared.add(B.s.key); try { localStorage.setItem('eh.bases', JSON.stringify([...this.cleared])); } catch (e) { } if (G.events) G.events.pay(B.camp ? 2000 : 10000, B.camp ? 'Bandit camp cleared' : 'Military base neutralised'); if (G.stats) { G.stats.renown = (G.stats.renown || 0) + (B.camp ? 150 : 500); G.stats.crews++; } }
+      const fl = !B.camp && B.g.children[B.g.children.length - 1]; if (fl) fl.rotation.y = Math.sin(G.time * 1.4) * 0.25;
     }
   }
   // for the radar and local map
-  markers(x, z, r) { const out = []; for (const s of this.sitesNear(x, z, r)) out.push({ x: s.x, z: s.z, cleared: this.cleared.has(s.key) }); return out; }
+  markers(x, z, r) { const out = []; for (const s of this.sitesNear(x, z, r)) out.push({ x: s.x, z: s.z, cleared: this.cleared.has(s.key), camp: s.camp }); return out; }
 }

@@ -127,6 +127,8 @@ export class World {
   // ---------- generation ----------
   groundColor(x, z, h, slope, out) {
     const lat = Geo.toLat(z), lon = Geo.toLon(x); Geo.color(lat, lon, out);
+    // washed-out, colourless pixels (cloud and haze baked into the satellite map): use local vegetation instead
+    { const mx = Math.max(out[0], out[1], out[2]), mn = Math.min(out[0], out[1], out[2]), sat = mx - mn; if (mx > 0.5 && sat < 0.12) { const k = clamp((mx - 0.5) * 4, 0, 1) * clamp((0.12 - sat) * 12, 0, 1), trop = Math.abs(lat) < 25; out[0] = lerp(out[0], trop ? 0.36 : 0.32, k); out[1] = lerp(out[1], trop ? 0.4 : 0.42, k); out[2] = lerp(out[2], trop ? 0.2 : 0.22, k); } }
     // land the satellite colour map shows as sea (coarse coastlines): use a dry-grass land colour instead of blue
     if (out[2] > out[1] * 1.02 && out[2] > out[0] * 1.1) { const k = clamp((out[2] - Math.max(out[0], out[1])) * 25, 0, 1); out[0] = lerp(out[0], 0.36, k); out[1] = lerp(out[1], 0.37, k); out[2] = lerp(out[2], 0.24, k); }
     const n = 0.86 + 0.28 * fbm((Geo.ox * CH + x) / 140, (Geo.oz * CH + z) / 140, 3);
@@ -140,7 +142,7 @@ export class World {
     const x0 = cx * CH, z0 = cz * CH, mid = Geo.urbanLL(Geo.toLat(z0 + CH / 2), Geo.toLon(x0 + CH / 2));
     const ax = Geo.ox + cx, az = Geo.oz + cz, R = rng((hash2(ax, az, Math.round(Geo.band * 1000)) * 4294967296) | 0);
     const inCity = City.chunkInside(cx, cz);
-    const regKey = inCity ? City.active.region : regionFor(mid.city ? mid.city[4] : '', Geo.toLat(z0));
+    const regKey = inCity ? City.active.region : regionFor(mid.city ? mid.city[4] : (() => { const nc = Geo.nearestCity(Geo.toLat(z0 + CH / 2), Geo.toLon(x0 + CH / 2)); return nc.city && nc.km < 600 ? nc.city[4] : ''; })(), Geo.toLat(z0));
     const ch = { cx, cz, x0, z0, u: mid.u, tier: mid.tier, city: mid.city, urban: inCity || mid.u > 0.1, real: inCity, regKey, boxes: [], foot: [], props: [], orbs: [], marks: [], ground: null, bmesh: null, extra: [] };
     for (const L of Landmarks.inChunk(cx, cz)) ch.marks.push(L);
     if (inCity) this.genCity(ch, R);
@@ -153,10 +155,43 @@ export class World {
     const col = [0, 0, 0]; Geo.color(Geo.toLat(ch.z0 + CH / 2), Geo.toLon(ch.x0 + CH / 2), col);
     const green = clamp((col[1] - Math.max(col[0], col[2])) * 9 + 0.25 - Math.max(0, col[0] - 0.35) * 2, 0, 1), lat = Math.abs(Geo.toLat(ch.z0));
     const n = Math.round(green * this.q.treeDensity * (0.5 + R()));
+    const reserved = (x, z) => (G.air && G.air.reservedAt(x, z)) || (G.bases && G.bases.reservedAt(x, z));
+    // farmland: a patchwork of fields (painted into the ground colours), hedgerow trees along their edges, a farmstead
+    const cx = ch.x0 + CH / 2, cz = ch.z0 + CH / 2, h0 = Geo.height(cx, cz), flat = Math.abs(Geo.height(cx + 60, cz) - h0) + Math.abs(Geo.height(cx, cz + 60) - h0) < 14;
+    const arid = col[0] > col[1] * 1.05 && green < 0.2, reg = region(ch.regKey);
+    ch.fields = [];
+    if (flat && h0 > 2 && h0 < 2500 && lat < 62 && !reserved(cx, cz)) {
+      const farmy = hash2(Geo.ox + ch.cx >> 2, Geo.oz + ch.cz >> 2, 77) < (arid ? 0.25 : 0.7);
+      if (farmy) { const cols = arid ? [[0.62, 0.5, 0.32], [0.5, 0.42, 0.3], [0.45, 0.55, 0.28]] : [[0.78, 0.66, 0.32], [0.38, 0.55, 0.2], [0.45, 0.33, 0.22], [0.55, 0.68, 0.28], [0.7, 0.62, 0.25]];
+        const sx = 2 + (R() * 2 | 0), sz = 2 + (R() * 2 | 0), wx = CH / sx, wz = CH / sz;
+        for (let i = 0; i < sx; i++) for (let j = 0; j < sz; j++) { if (R() < 0.15) continue; const f = { x0: ch.x0 + i * wx + 2, z0: ch.z0 + j * wz + 2, x1: ch.x0 + (i + 1) * wx - 2, z1: ch.z0 + (j + 1) * wz - 2, col: cols[R() * cols.length | 0], rows: R() < 0.5 ? 0 : 1 }; ch.fields.push(f);
+          if (!arid && R() < 0.6) for (let k = 0; k < 6; k++) ch.props.push({ t: 20, x: f.x0 + R() * (f.x1 - f.x0), z: R() < 0.5 ? f.z0 : f.z1, s: 0.7 + R() * 0.4, sp: lat > 50 ? 'conifer' : 'broadleaf', r: R() }); }
+        if (R() < 0.35) this.farmstead(ch, R, cx + (R() - 0.5) * 80, cz + (R() - 0.5) * 80, reg);
+      }
+      // a village every so often: a cluster of houses in the local style
+      else if (hash2(Geo.ox + ch.cx, Geo.oz + ch.cz, 313) < 0.07) for (let k = 0; k < 9; k++) { const a = R() * 6.28, r = 12 + R() * 60; this.house(ch, R, cx + Math.cos(a) * r, cz + Math.sin(a) * r, reg, 7 + R() * 4, 7 + R() * 4, 4 + R() * 3); }
+    }
     for (let i = 0; i < n; i++) {
       const tx = ch.x0 + R() * CH, tz = ch.z0 + R() * CH, h = Geo.height(tx, tz); if (h < 1.5 || h > 3600) continue;
+      if (ch.fields.some(f => tx > f.x0 && tx < f.x1 && tz > f.z0 && tz < f.z1)) continue;
       ch.props.push({ t: 20, x: tx, z: tz, s: 0.8 + R() * 0.9, sp: lat > 48 || h > 1500 || R() < 0.15 ? 'conifer' : lat < 20 && R() < 0.4 ? 'palm' : 'broadleaf', r: R() });
     }
+    ch.props = ch.props.filter(p => !reserved(p.x, p.z));
+  }
+  // a single small building on the open land, styled for the region
+  house(ch, R, x, z, reg, w, d, h, wallIx, roofCol) {
+    const g = Geo.height(x, z); if (g < 1 || Math.abs(Geo.height(x + w, z + d) - g) > 3) return;
+    for (const b of ch.boxes) if (x + w / 2 > b.minx - 2 && x - w / 2 < b.maxx + 2 && z + d / 2 > b.minz - 2 && z - d / 2 < b.maxz + 2) return;
+    const wall = wallIx ?? reg.walls[R() * reg.walls.length | 0], col = new THREE.Color(wall[2][R() * wall[2].length | 0]).multiplyScalar(0.9 + R() * 0.15);
+    const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
+    ch.foot.push({ rings: [[x0, z0, x1, z0, x1, z1, x0, z1]], y0: g - 2, y1: g + h, g, col, roofCol: new THREE.Color(roofCol ?? reg.roofs[R() * reg.roofs.length | 0]), style: 8, tex: wall[1], seed: R(), roof: R() < 0.8 ? 1 : 2 });
+    ch.boxes.push({ minx: x0, maxx: x1, minz: z0, maxz: z1, miny: g - 2, maxy: g + h + 3 });
+  }
+  farmstead(ch, R, x, z, reg) {
+    this.house(ch, R, x, z, reg, 11, 8, 6);
+    this.house(ch, R, x + 20, z + 4, reg, 18, 11, 8, [6, 0, [0x8a2a22, 0x6a3a2a, 0x7a7a74]], 0x3a3a3a);
+    const g = Geo.height(x + 20, z - 12); ch.foot.push({ rings: [[x + 17, z - 15, x + 23, z - 15, x + 23, z - 9, x + 17, z - 9]], y0: g - 1, y1: g + 13, g, col: new THREE.Color(0xb8bcc0), roofCol: new THREE.Color(0xa8acb0), style: 6, tex: 3, seed: R(), roof: 4 });
+    ch.boxes.push({ minx: x + 17, maxx: x + 23, minz: z - 15, maxz: z - 9, miny: g - 1, maxy: g + 16 });
   }
   // generated city on the block grid, in the style of the region
   genGrid(ch, R, mid) {
@@ -164,6 +199,9 @@ export class World {
     const pick = (list) => { let t = 0; for (const w of list) t += w[3]; let r = R() * t; for (const w of list) { r -= w[3]; if (r <= 0) return w; } return list[0]; };
     const add = (x0, z0, x1, z1, h, wall, opts = {}) => {
       if (Landmarks.clearAt(ch, (x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2)) return;
+      if (G.air && G.air.reservedAt((x0 + x1) / 2, (z0 + z1) / 2)) return;
+      // low-rise regions: most buildings stay at a few storeys, with the odd tower
+      if (reg.maxH && h > reg.maxH && R() > (reg.towers || 0)) { h = reg.maxH * (0.45 + R() * 0.55); if (wall === undefined || reg.tall.includes(wall)) wall = pick(reg.walls); }
       const g = Geo.height((x0 + x1) / 2, (z0 + z1) / 2); if (g < 0.6) return;
       const col = new THREE.Color(wall[2][Math.floor(R() * wall[2].length)]).multiplyScalar(0.92 + R() * 0.16);
       let roof = 0; if (h < 16 && R() < reg.pitched) roof = R() < 0.6 ? 1 : 2; if (reg.mansard && h > 14 && h < 30 && R() < 0.85) roof = 5;
@@ -313,11 +351,13 @@ export class World {
     for (let i = 0; i < p.count; i++) {
       const lx = p.getX(i) + CH / 2, lz = p.getZ(i) + CH / 2, x = ch.x0 + lx, z = ch.z0 + lz, h = Geo.height(x, z); ch.hgt[i] = h;
       p.setXYZ(i, lx, h, lz); uv.setXY(i, lx / BLOCK, -lz / BLOCK);
-      if (!ch.urban) { const s = Math.abs(Geo.height(x + 6, z) - h) / 6 + Math.abs(Geo.height(x, z + 6) - h) / 6; this.groundColor(x, z, h, s, c); col.set(c, i * 3); }
+      if (!ch.urban) { const s = Math.abs(Geo.height(x + 6, z) - h) / 6 + Math.abs(Geo.height(x, z + 6) - h) / 6; this.groundColor(x, z, h, s, c);
+        if (ch.fields) for (const f of ch.fields) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) { const v = 0.9 + 0.12 * Math.sin((f.rows ? x : z) * 0.9); c[0] = f.col[0] * v; c[1] = f.col[1] * v; c[2] = f.col[2] * v; break; }
+        col.set(c, i * 3); }
     }
     if (!ch.urban) { g.setAttribute('color', new THREE.BufferAttribute(col, 3)); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 8, uv.getY(i) * 8); }
     g.computeVertexNormals();
-    const mat = real ? this.cityMats.ground : ch.urban ? this.grid(ch.regKey, ch.u > 0.36 ? '#7a7870' : '#56703f') : this.matRural;
+    const mat = real ? this.cityMats.ground : ch.urban ? this.grid(ch.regKey, ['westafrica', 'eastafrica', 'africa'].includes(ch.regKey) ? (ch.u > 0.36 ? '#8a6a4e' : '#9a6440') : ch.u > 0.36 ? '#7a7870' : '#56703f') : this.matRural;
     const m = new THREE.Mesh(g, mat); m.position.set(ch.x0, 0, ch.z0); m.receiveShadow = true; g.computeBoundingSphere();
     ch.ground = m; this.scene.add(m);
     if (real) for (const s of streetMeshes(ch.cx, ch.cz, this.cityMats)) { ch.extra.push(s); this.scene.add(s); }

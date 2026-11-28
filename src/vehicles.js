@@ -41,6 +41,12 @@ const TYPES = {
   army_truck: { len: 7.4, w: 2.5, mass: 9000, max: 30, acc: 7, wheel: 0.6, wb: 2.4, track: 1.05, fixedColor: 0x4a5532, truck: true,
     body: [[-3.7, 1.2, 0.8, 1.5], [-3.65, 1.25, 0.75, 1.55], [1.6, 1.25, 0.75, 1.55], [2.2, 1.2, 0.8, 2.6], [3.6, 1.15, 0.85, 2.55], [3.7, 1.08, 0.9, 1.6]], cab: null },
   tank: { len: 9.8, w: 3.7, mass: 60000, max: 17, acc: 5, wheel: 0.45, wb: 3.4, track: 1.45, fixedColor: 0x5a6340, tank: true, body: [[-4.9, 1.8, 0.5, 1.9], [4.9, 1.8, 0.5, 1.9]], cab: null },
+  // Lagos danfo: a yellow minibus with black stripes
+  danfo: { len: 5.0, w: 1.9, mass: 2300, max: 32, acc: 8, wheel: 0.36, wb: 1.6, track: 0.82, fixedColor: 0xf2c418, stripe: 0x111111,
+    body: [[-2.5, 0.92, 0.45, 1.0], [-2.45, 0.95, 0.4, 1.05], [1.5, 0.95, 0.4, 1.05], [2.3, 0.93, 0.42, 0.95], [2.5, 0.86, 0.48, 0.78]],
+    cab: [[-2.45, 1.0], [-2.4, 1.0], [1.35, 1.0], [2.0, 0.0]], cabW: [0.94, 0.9] },
+  keke: { len: 2.75, w: 1.35, mass: 420, max: 15, acc: 5, wheel: 0.24, wb: 0.95, track: 0.58, fixedColor: 0x161616, roofColor: 0xf2c418, rick: true,
+    body: [[-1.3, 0.6, 0.3, 0.75], [-1.2, 0.66, 0.24, 0.9], [0.2, 0.66, 0.24, 0.88], [0.9, 0.42, 0.26, 0.85], [1.35, 0.25, 0.3, 0.9]], cab: null },
   rickshaw: { len: 2.75, w: 1.35, mass: 420, max: 15, acc: 5, wheel: 0.24, wb: 0.95, track: 0.58, fixedColor: 0x161616, roofColor: 0xf0c020, rick: true,
     body: [[-1.3, 0.6, 0.3, 0.75], [-1.2, 0.66, 0.24, 0.9], [0.2, 0.66, 0.24, 0.88], [0.9, 0.42, 0.26, 0.85], [1.35, 0.25, 0.3, 0.9]], cab: null },
 };
@@ -143,6 +149,7 @@ export function makeVehicle(type, color, police, regKey) {
     add(cov, new THREE.MeshStandardMaterial({ color: 0x5a6040, roughness: 0.95 }), 0, 0, 0, true); add(new THREE.BoxGeometry(2.4, 1.0, 4.7), paint, 0, 1.55, -1.2, true);
     add(new THREE.BoxGeometry(2.3, 0.08, 0.9), m.glass, 0, 2.2, 2.25); add(new THREE.BoxGeometry(2.45, 0.3, 0.3), m.dark, 0, 0.75, 3.7);
   }
+  if (d.stripe && !d.bus) for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.02, 0.12, d.len * 0.92), new THREE.MeshStandardMaterial({ color: d.stripe, roughness: 0.5 }), s * (W + 0.006), d.body[1][3] - 0.12, 0);
   if (d.armour) { add(new THREE.BoxGeometry(2.0, 0.08, 1.6), m.glass, 0, 2.2, 1.7); for (const s of [-1, 1]) for (const z of [-1.5, 0]) add(new THREE.BoxGeometry(0.02, 0.35, 0.6), m.glass, s * 1.14, 2.1, z); add(new THREE.BoxGeometry(2.3, 0.35, 0.3), m.dark, 0, 0.8, 2.85); }
   if (d.rick) {
     // canopy over the passenger bench, open sides

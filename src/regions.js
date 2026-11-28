@@ -38,6 +38,17 @@ export const REGIONS = {
   africa: { drive: 'right', walls: [[3, 2, ['#e0d0b0', '#d8c8a8', '#e8dcc4', '#c8b898'], 6], [3, 3, ['#bcb6aa'], 2]],
     tall: [[2, 4, ['#6f8090'], 2], [3, 3, ['#d4ccc0'], 3]], roofs: ['#8a8478', '#7a6a58'], pitched: 0.1,
     trees: 'tropical', lamp: 'tall', bollard: '#d8d8d8', cars: ['hatch', 'sedan', 'suv', 'van', 'van'], police: 'us', ground: '#a8987c', pave: '#b0a48c', grass: '#7a8a3a', dusty: true, sky: 1.1 },
+  // West Africa (Lagos, Accra, Abuja): painted and bare concrete blocks, rusty corrugated roofs, rooftop water tanks,
+  // red laterite dust, palms, yellow danfo minibuses and keke tricycles; mostly two to four storeys
+  westafrica: { drive: 'right', walls: [[8, 2, ['#e8c84a', '#d8864e', '#5a8ac8', '#ede4d0', '#c85a6a', '#7ab86a', '#e8a05a', '#d8d0b8', '#4ab0a8', '#f0e070'], 7], [3, 3, ['#a8a094', '#8a847a', '#b8b0a0', '#9a9284'], 6], [4, 2, ['#e0d4b8', '#d8b890', '#c8d8b0'], 3]],
+    tall: [[3, 3, ['#d8d0c0', '#c8c0b0', '#e8e0d0'], 4], [2, 4, ['#5a7a8a', '#6f8a96'], 1]], roofs: ['#8a4a2a', '#9a5a34', '#7a6a5a', '#6a6e70', '#a85a3a', '#7a3a24'], pitched: 0.8,
+    trees: 'palm', lamp: 'tall', bollard: '#e8d040', tanks: true, weathered: true, dusty: true, maxH: 16, towers: 0.04,
+    cars: ['danfo', 'danfo', 'danfo', 'keke', 'keke', 'sedan', 'hatch', 'suv', 'sedan', 'van'], police: 'eu', ground: '#a8643a', pave: '#9a7a5a', grass: '#6a7a34', sky: 1.12 },
+  // East Africa (Nairobi, Dar es Salaam, Kampala): pastel plaster, iron roofs, matatu minibuses
+  eastafrica: { drive: 'left', walls: [[8, 2, ['#e8dcc0', '#c8d8b0', '#e0b890', '#b8c8d8', '#e8e0d0'], 6], [3, 3, ['#b0a89c', '#9a9488'], 4]],
+    tall: [[3, 3, ['#d8d0c0'], 3], [2, 4, ['#5a7a8a', '#7a92a0'], 2]], roofs: ['#8a4a2a', '#6a6e70', '#9a5a34', '#4a6a8a'], pitched: 0.7,
+    trees: 'tropical', lamp: 'tall', bollard: '#d8d8d8', tanks: true, weathered: true, dusty: true, maxH: 22, towers: 0.08,
+    cars: ['danfo', 'danfo', 'hatch', 'sedan', 'suv', 'suv', 'van'], police: 'eu', ground: '#9a6a44', pave: '#a08a6a', grass: '#6a8a3a', sky: 1.1 },
   australia: { drive: 'left', walls: [[3, 3, ['#d0c8b8', '#bcb4a4'], 3], [0, 0, ['#9b5a3f', '#a86a4a'], 3], [1, 1, ['#e0d4b8'], 2]],
     tall: [[2, 4, ['#6f8a9a', '#5a7888', '#8aa4b4'], 5], [3, 3, ['#c8c0b0'], 2]], roofs: ['#8a3e2a', '#555a60'], pitched: 0.3,
     trees: 'broadleaf', lamp: 'cobra', bollard: '#d8d8d8', cars: ['hatch', 'sedan', 'suv', 'suv', 'van', 'sport'], police: 'eu', ground: '#a29e94', pave: '#b0aca2', grass: '#6a8a3e', sky: 1.05 },
@@ -60,6 +71,8 @@ C(['Japan'], 'japan');
 C(['United Arab Emirates', 'Saudi Arabia', 'Qatar', 'Kuwait', 'Bahrain', 'Oman', 'Iran', 'Iraq', 'Jordan', 'Egypt', 'Morocco', 'Algeria', 'Tunisia', 'Libya', 'Syria', 'Lebanon', 'Yemen', 'Afghanistan'], 'gulf');
 C(['Mexico', 'Brazil', 'Argentina', 'Chile', 'Colombia', 'Peru', 'Venezuela', 'Ecuador', 'Bolivia', 'Uruguay', 'Paraguay', 'Cuba', 'Dominican Republic', 'Guatemala', 'Honduras', 'Costa Rica', 'Panama', 'Nicaragua', 'El Salvador', 'Puerto Rico', 'Jamaica', 'Haiti'], 'latam');
 C(['Australia', 'New Zealand'], 'australia');
+C(['Nigeria', 'Ghana', 'Benin', 'Togo', "Côte d'Ivoire", 'Ivory Coast', 'Senegal', 'Cameroon', 'Sierra Leone', 'Liberia', 'Guinea', 'Mali', 'Burkina Faso', 'Niger', 'Gambia', 'Guinea-Bissau', 'Chad'], 'westafrica');
+C(['Kenya', 'Tanzania', 'United Republic of Tanzania', 'Uganda', 'Ethiopia', 'Rwanda', 'Burundi', 'Somalia', 'Zambia', 'Malawi', 'Mozambique', 'Zimbabwe'], 'eastafrica');
 C(['Russia', 'Ukraine', 'Belarus', 'Kazakhstan', 'Uzbekistan', 'Georgia', 'Armenia', 'Azerbaijan', 'Moldova'], 'russia');
 export function regionFor(country, lat) {
   if (COUNTRY[country]) return COUNTRY[country];

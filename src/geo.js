@@ -140,8 +140,10 @@ export const Geo = {
     const k = this.ox + ',' + this.oz + ',' + this.band; if (this._fk === k) return this._f;
     this._fk = k; this._f = [];
     for (const f of this.features) { const x = f.lon * M * this.cosB - this.ox * CH, z = -f.lat * M - this.oz * CH; if (Math.abs(x) > 90000 + f.r || Math.abs(z) > 90000 + f.r) continue; this._f.push({ x, z, r: f.r, shape: f.shape, pad: f.pad, add: 0, h: f.h }); }
+    // 'auto' pads (airports) flatten to the natural ground height at their centre
+    const list = this._f; this._f = []; for (const f of list) if (f.pad === 'auto') f.pad = Math.max(3, this.rawHeight(f.x, f.z));
     // a mountain's height is its real summit altitude: add only what the base terrain lacks
-    const list = this._f; this._f = list.filter(f => f.pad); for (const f of list) if (!f.pad) { const base = this.rawHeight(f.x, f.z); f.add = Math.max(0, f.h - base); }
+    this._f = list.filter(f => f.pad); for (const f of list) if (!f.pad) { const base = this.rawHeight(f.x, f.z); f.add = Math.max(0, f.h - base); }
     this._f = list; return list;
   },
 };

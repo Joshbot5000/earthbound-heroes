@@ -164,7 +164,14 @@ export function animateRig(r, s, dt) {
     Object.assign(T, { bodyX: L(0.45, 0.1), lLx: L(-1.35, 0.35), lRx: L(-1.0, -0.55), sL: L(2.0, 0.35), sR: L(1.8, 0.95), chestY: (R ? 0.25 : -0.25) * (1 - k * 0.5), headX: L(-0.2, 0.1),
       aLx: R ? L(-0.5, 0.4) : -2.8, aLz: R ? L(1.3, 0.9) : 0.2, fL: R ? -0.35 : -0.1, aRx: R ? -2.8 : L(-0.5, 0.4), aRz: R ? -0.2 : L(-1.3, -0.9), fR: R ? -0.1 : -0.35 });
   }
-  if (s.flip) Object.assign(T, { bodyX: 0.6, lLx: -1.55, lRx: -1.45, sL: 2.3, sR: 2.25, aLx: -1.3, aRx: -1.3, aLz: 0.35, aRz: -0.35, fL: -1.7, fR: -1.7, headX: 0.35 });
+  // swing styles: 'kick' (one leg driven forward, the other trailing), 'dive' (streamlined, legs together),
+  // 'star' (legs split wide, free arm flung out); 'tuck' is the base pose above
+  if (s.swing && s.swingStyle && s.swingStyle !== 'tuck') { const k = s.swingK ?? 0.5, L = (a, b) => a + (b - a) * k, R = (s.hold ?? 1) > 0;
+    if (s.swingStyle === 'kick') Object.assign(T, { lLx: L(-1.5, -0.9), sL: L(0.3, 0.1), lRx: L(0.3, 0.6), sR: L(1.6, 1.2), bodyX: L(0.3, 0.05) });
+    else if (s.swingStyle === 'dive') Object.assign(T, { lLx: L(0.15, 0.3), lRx: L(0.05, 0.25), sL: 0.1, sR: 0.2, bodyX: L(0.55, 0.25), headX: -0.35, [R ? 'aLx' : 'aRx']: -2.6, [R ? 'aLz' : 'aRz']: R ? 0.1 : -0.1 });
+    else if (s.swingStyle === 'star') Object.assign(T, { lLx: L(-0.9, 0.2), lRx: L(0.5, -0.4), sL: L(0.6, 0.2), sR: L(0.8, 0.3), bodyZ: (R ? -0.25 : 0.25) * k, [R ? 'aLz' : 'aRz']: R ? 1.55 : -1.55, [R ? 'aLx' : 'aRx']: 0 }); }
+  if (s.flip && s.trick === 'spread') Object.assign(T, { bodyX: 0.1, lLx: -0.3, lRx: 0.4, sL: 0.2, sR: 0.3, aLx: -0.2, aRx: -0.2, aLz: 1.6, aRz: -1.6, fL: 0, fR: 0, headX: -0.2 });
+  else if (s.flip) Object.assign(T, { bodyX: 0.6, lLx: -1.55, lRx: -1.45, sL: 2.3, sR: 2.25, aLx: -1.3, aRx: -1.3, aLz: 0.35, aRz: -0.35, fL: -1.7, fR: -1.7, headX: 0.35 });
   if (s.dive) { const d = s.dive; Object.assign(T, { bodyX: 0.15, aLx: 0.35 * d - 0.4 * (1 - d), aRx: 0.35 * d - 0.4 * (1 - d), aLz: 0.3, aRz: -0.3, fL: -0.1, fR: -0.1, lLx: 0.12, lRx: -0.12, sL: 0.15, sR: 0.35, headX: -0.6 * d }); }
   if (s.land) { const l = s.land; Object.assign(T, { bodyY: 0.94 - 0.42 * l, bodyX: 0.65 * l, lLx: -1.25 * l, sL: 2.1 * l, lRx: 0.55 * l, sR: 1.7 * l, aRx: -0.35, fR: -0.15, aRz: -0.25, aLx: 0.5 * l, aLz: 1.1 * l, fL: -0.4, headX: -0.25 * l }); }
   if (s.fly) Object.assign(T, { bodyX: 1.25, aLx: 0.5, aRx: 0.5, aLz: 0.35, aRz: -0.35, fL: -0.1, fR: -0.1, lLx: 0.12, lRx: -0.08, sL: 0.15, sR: 0.25, headX: -0.9 });

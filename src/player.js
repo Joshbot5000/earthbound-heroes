@@ -39,41 +39,43 @@ export class Player {
   // ---------- swinging ----------
   // Pick a web anchor the way Spider-Man does: ahead of and above you in the direction you want to go,
   // on the nearest building face, tree or lamp. With nothing nearby over a city, the web still catches.
-  findAnchor(dir) {
+  findAnchor(dir, exclude) {
     const p = this.pos, v = this.vel, sp = Math.hypot(v.x, v.z);
     const ahead = clamp(16 + sp * 0.55, 16, 46), up = clamp(24 + sp * 0.18, 22, 40);
     const T = _b.set(p.x + dir.x * ahead, p.y + up, p.z + dir.z * ahead);
     let best = null, bs = 1e9;
     G.world.forBoxes(p.x - 95, p.z - 95, p.x + 95, p.z + 95, b => {
-      if (b.maxy < p.y + 7 || b.bridge) return;
+      if (b.maxy < p.y + 7 || b.bridge || b === exclude) return;
       nearestWall(b, T.x, T.z, _w); const x = _w.x, z = _w.z, y = clamp(T.y, Math.max(b.miny + 2, p.y + 8), b.maxy - 0.3);
       const dx = x - p.x, dy = y - p.y, dz = z - p.z, dh = Math.hypot(dx, dz), d = Math.hypot(dh, dy); if (d < 11 || d > 95) return;
       const along = (dx * dir.x + dz * dir.z) / (dh || 1);
       const s = Math.hypot(x - T.x, (y - T.y) * 0.7, z - T.z) + (along < 0.2 ? 45 : along < 0.5 ? 12 : 0) + (dy < 10 ? 18 : 0);
-      if (s < bs) { bs = s; best = [x, y, z]; }
+      if (s < bs) { bs = s; best = [x, y, z, b]; }
     });
     if (!best && G.props) G.props.forNear(T.x, T.z, 40, q => { if (q.h < 6) return; const y = q.y + q.h * 0.9, d = Math.hypot(q.x - p.x, y - p.y, q.z - p.z), along = ((q.x - p.x) * dir.x + (q.z - p.z) * dir.z); if (y < p.y + 4 || d < 9 || along < 0) return; const sc = Math.hypot(q.x - T.x, q.z - T.z) + 30; if (sc < bs) { bs = sc; best = [q.x, y, q.z]; } });
     // open ground with nothing to grab (a park, a wide square): the web still catches, but never above
     // rooftop height, so you cannot climb into the sky - you fall back to the buildings or glide
     const g0 = Math.max(0, Geo.height(p.x, p.z));
-    if (!best) G.world.forBoxes(p.x - 150, p.z - 150, p.x + 150, p.z + 150, b => { if (b.maxy < p.y + 3 || b.bridge) return; nearestWall(b, T.x, T.z, _w); const y = Math.min(b.maxy - 0.5, Math.max(p.y + 6, T.y - 10)), d = Math.hypot(_w.x - p.x, y - p.y, _w.z - p.z); if (d < 12 || d > 150) return; const s2 = d + (((_w.x - p.x) * dir.x + (_w.z - p.z) * dir.z) < 0 ? 60 : 0); if (s2 < bs) { bs = s2; best = [_w.x, y, _w.z]; } });
+    if (!best) G.world.forBoxes(p.x - 150, p.z - 150, p.x + 150, p.z + 150, b => { if (b.maxy < p.y + 3 || b.bridge || b === exclude) return; nearestWall(b, T.x, T.z, _w); const y = Math.min(b.maxy - 0.5, Math.max(p.y + 6, T.y - 10)), d = Math.hypot(_w.x - p.x, y - p.y, _w.z - p.z); if (d < 12 || d > 150) return; const s2 = d + (((_w.x - p.x) * dir.x + (_w.z - p.z) * dir.z) < 0 ? 60 : 0); if (s2 < bs) { bs = s2; best = [_w.x, y, _w.z, b]; } });
     return best;
   }
   startSwing(wish) {
     const dir = _a.copy(wish); dir.y = 0; if (dir.lengthSq() < 0.05) { dir.set(this.vel.x, 0, this.vel.z); if (dir.lengthSq() < 4) dir.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)); } dir.normalize();
-    const a = this.findAnchor(dir); if (!a) return false;
+    const a = this.findAnchor(dir, this.lastBox); if (!a) return false; this.lastBox = a[3] || null;
     if (this.grounded) { this.vel.y = 10; this.pos.y += 0.3; this.grounded = false; }
     const anchor = new THREE.Vector3(a[0], a[1], a[2]);
     // never swing into the pavement: cap the rope so the bottom of the arc clears the ground
     const g = Math.max(0, Geo.height(this.pos.x, this.pos.z));
-    this.swing = { anchor, len: Math.min(Math.max(10, this.pos.distanceTo(anchor)), anchor.y - g - 3), dir: dir.clone(), age: 0, sky: !!a[3] };
+    this.swing = { anchor, len: Math.min(Math.max(10, this.pos.distanceTo(anchor)), anchor.y - g - 3), dir: dir.clone(), age: 0, sky: false, style: this.pickStyle() };
     if (this.vel.x * dir.x + this.vel.z * dir.z < 14) this.vel.addScaledVector(dir, 8);
     // alternate hands each web, and fire the strand: it takes a moment to reach the anchor
     this.hand = -this.hand; this.webShoot = 0; this.webFrom = null;
     this.rope.visible = true; G.audio.thwip();
-    if (!a[3]) { const n = _c.set(this.pos.x - anchor.x, 0, this.pos.z - anchor.z).normalize(); const pt = anchor.clone(); G.vfx.timed(0.08, () => { }, () => { G.vfx.mark('web', pt, 2.0, 9, n.y > 0.7 ? null : n.clone()); G.vfx.emit('web', pt, { n: 3, speed: 2.5, life: 0.35, size: 0.45 }); G.vfx.emit('dust', pt, { n: 2, speed: 1, life: 0.8, size: 0.6 }); }); }
+    { const n = _c.set(this.pos.x - anchor.x, 0, this.pos.z - anchor.z).normalize(); const pt = anchor.clone(); G.vfx.timed(0.08, () => { }, () => { G.vfx.mark('web', pt, 2.0, 9, n.y > 0.7 ? null : n.clone()); G.vfx.emit('web', pt, { n: 3, speed: 2.5, life: 0.35, size: 0.45 }); G.vfx.emit('dust', pt, { n: 2, speed: 1, life: 0.8, size: 0.6 }); }); }
     return true;
   }
+  // a different way of swinging on each web, never the same twice in a row
+  pickStyle() { const list = ['tuck', 'kick', 'dive', 'star', 'tuck', 'kick']; let s; do s = list[Math.random() * list.length | 0]; while (s === this.lastStyle); return this.lastStyle = s; }
   endSwing(boost) {
     if (!this.swing) return; const S = this.swing; this.swing = null; this.rope.visible = false; this.jumps = 1;
     if (boost) {
@@ -81,7 +83,8 @@ export class Player {
       const h = Math.hypot(this.vel.x, this.vel.z), rising = this.vel.y > -2;
       if (rising) this.vel.y += 7; if (h < 40) { this.vel.x *= 1.1; this.vel.z *= 1.1; }
       G.audio.whoosh();
-      if (Math.hypot(this.vel.x, this.vel.z) > 16 && this.vel.y > -2) this.trick = { t: 0, kind: ['front', 'twist', 'front', 'side'][Math.random() * 4 | 0] };
+      this.swingCD = 0.32;   // a beat of free flight before the next web fires
+      if (Math.hypot(this.vel.x, this.vel.z) > 14 && this.vel.y > -3 && Math.random() < 0.8) { const k = ['front', 'twist', 'back', 'side', 'double', 'spread', 'front', 'twist'].filter(x => x !== this.lastTrick); this.lastTrick = k[Math.random() * k.length | 0]; this.trick = { t: 0, kind: this.lastTrick, dur: this.lastTrick === 'double' ? 1.05 : this.lastTrick === 'spread' ? 0.9 : 0.8 }; }
     }
     this.lastSwingDir = S.dir;
   }
@@ -89,7 +92,7 @@ export class Player {
   redirect(wish) {
     const v = this.vel, sp = Math.hypot(v.x, v.z), dir = _c.copy(wish).setY(0).normalize();
     if (sp > 1) { const cur = _d.set(v.x / sp, 0, v.z / sp), nd = cur.lerp(dir, 0.8).normalize(), keep = clamp(sp * 0.94, 16, 42); v.x = nd.x * keep; v.z = nd.z * keep; }
-    v.y = Math.max(v.y, 3); this.swing = null; this.rope.visible = false;
+    v.y = Math.max(v.y, 3); this.swing = null; this.rope.visible = false; this.swingCD = 0;
     if (this.startSwing(dir)) { this.swing.age = 0; this.redirectT = 1.0; G.vfx.emit('web', _c.copy(this.pos).setY(this.pos.y + 1.2), { n: 2, speed: 3, life: 0.3, size: 0.4 }); this.redirectT = 0.5; return true; }
     return false;
   }
@@ -100,6 +103,24 @@ export class Player {
     if (c.ai === 'traffic' || c.ai === 'leave') { const n = G.ents.addNPC('ped', c.pos.x + Math.cos(c.yaw) * 2.2, c.pos.z - Math.sin(c.yaw) * 2.2); n.state = 'flee'; n.t = 8; n.fx = c.pos.x; n.fz = c.pos.z; G.wanted.crime(G.ents.nearest(c.pos, 70, n => n.kind === 'cop') ? 1.5 : 0.5); }
     if (c.police) G.wanted.crime(2.5);
     c.ai = 'player'; c.occupied = true; c.touched = true; c.vel.y = 0; this.lookIdle = 9; G.audio.door();
+  }
+  // ---------- aircraft ----------
+  enterCraft(c) {
+    this.endSwing(false); this.mode = 'air'; this.craft = c; c.flown = this; c.parked = false; this.rig.root.visible = false; this.override = null; this.lookIdle = 9;
+    G.wanted.crime(2.5); G.audio.door && G.audio.door();
+    G.ui.toast(c.kind === 'jet' ? 'Private jet stolen' : 'Helicopter stolen', c.kind === 'jet' ? 'JUMP = throttle up · stick back = climb · FIRE = missiles · F = bail out' : 'JUMP = climb · DODGE = descend · stick = fly · FIRE = missiles · F = bail out');
+  }
+  exitCraft(crashed) {
+    const c = this.craft; if (!c) return; this.mode = 'foot'; this.craft = null; c.flown = null; this.rig.root.visible = true;
+    const g = G.world.groundAt(c.pos.x, c.pos.z), airborne = c.pos.y > g + 4 && !crashed;
+    this.pos.set(c.pos.x + Math.cos(c.yaw) * 3, c.pos.y + (airborne ? -2 : 0.5), c.pos.z - Math.sin(c.yaw) * 3); this.vel.copy(c.vel).multiplyScalar(airborne ? 0.4 : 0); this.vel.y = airborne ? 4 : 0; this.grounded = false;
+    if (airborne && !c.dead) { c.loose = true; G.ui.toast('Bailed out', 'Swing, glide or brace for landing'); }
+  }
+  updateAir(dt, I) {
+    const c = this.craft; if (!c || c.dead) { this.exitCraft(true); return; }
+    G.air.fly(c, dt, I); this.speed = c.speed; this.grounded = false;
+    if (I.hit.interact) { this.exitCraft(false); return; }
+    if (this.lookIdle > 0.8) { this.camYaw += angDiff(this.camYaw, c.yaw + Math.PI) * Math.min(1, 3 * dt); this.camPitch = damp(this.camPitch, c.kind === 'jet' ? 0.15 - c.pitch * 0.6 : 0.3, 2.5, dt); }
   }
   exitCar(force) {
     const c = this.car; if (!c) return; this.mode = 'foot'; this.car = null; c.ai = 'none'; c.occupied = false; this.rig.root.visible = true;
@@ -131,7 +152,7 @@ export class Player {
     if (this.dead) { this.respawnT -= dt; this.anim.down = true; this.vel.x *= 0.9; this.vel.z *= 0.9; if (this.respawnT <= 0) { this.dead = false; this.hp = 100; this.iframes = 3; G.wanted.clearAll(false); } }
     const fx = -Math.sin(this.camYaw), fz = -Math.cos(this.camYaw), wish = _a.set(fx * I.my + -fz * I.mx, 0, fz * I.my + fx * I.mx), wl = Math.min(1, wish.length());
     if (wl > 1e-3) wish.normalize(); const wishC = wish.clone();
-    if (this.mode === 'car') this.updateCar(dt, I); else this.updateFoot(dt, I, P, wishC, this.dead ? 0 : wl);
+    if (this.mode === 'car') this.updateCar(dt, I); else if (this.mode === 'air') this.updateAir(dt, I); else this.updateFoot(dt, I, P, wishC, this.dead ? 0 : wl);
     const n = G.world.collectOrbs(this.pos); if (n) G.onOrb(n);
     this.updateCamera(dt);
   }
@@ -148,11 +169,11 @@ export class Player {
     if (this.pending) { this.pending.t -= dt; if (this.pending.t <= 0) this.resolveHit(); }
     if (!this.dead) {
       if (I.hit.melee || (I.hit.attack && !G.weapons.current)) this.attack();
-      if (I.hit.interact) { const c = this.nearestCar(); if (c) { this.enterCar(c); return; } }
+      if (I.hit.interact) { const ac = G.air && G.air.nearest(this.pos, 9); if (ac) { this.enterCraft(ac); return; } const c = this.nearestCar(); if (c) { this.enterCar(c); return; } }
       if (I.hit.dodge && this.dodgeT <= 0 && !this.swing) { const d = wl > 0.1 ? wish : _b.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); this.dodgeT = 0.3; this.iframes = Math.max(this.iframes, 0.42); v.x = d.x * 19; v.z = d.z * 19; if (this.grounded) v.y = 2.5; G.audio.whoosh(0.7); }
       for (let i = 0; i < 3; i++) if (I.hit['p' + (i + 1)]) P.cast(i);
     }
-    this.dodgeT -= dt; this.lungeT = (this.lungeT || 0) - dt;
+    this.dodgeT -= dt; this.lungeT = (this.lungeT || 0) - dt; this.swingCD = (this.swingCD || 0) - dt; if (this.grounded) this.lastBox = null;
     // hero-specific traversal (swing / jets / ice slide / blink) may take over this frame
     const took = !this.dead && P.traverse(dt, I, wish, wl);
     let gravity = GRAV;
@@ -165,7 +186,7 @@ export class Player {
       else { v.copy(d.multiplyScalar(1 / l)).multiplyScalar(Math.min(78, 30 + z.t * 160)); gravity = 0; this.yaw = Math.atan2(d.x, d.z); A.swing = true; }
     } else if (took) { gravity = this.override && this.override.gravity !== undefined ? this.override.gravity : GRAV; }
     else if (this.swing) {
-      const S = this.swing, r = _b.subVectors(p, S.anchor), L = r.length() || 1; r.multiplyScalar(1 / L); S.age += dt; A.swing = true; A.hold = this.hand; A.swingK = clamp((1 + r.y) * 1.3 + v.y * 0.03, 0, 1);
+      const S = this.swing, r = _b.subVectors(p, S.anchor), L = r.length() || 1; r.multiplyScalar(1 / L); S.age += dt; A.swing = true; A.hold = this.hand; A.swingStyle = S.style; A.swingK = clamp((1 + r.y) * 1.3 + v.y * 0.03, 0, 1);
       // steering: push sideways against the rope to bend the arc; gentle forward drive otherwise
       const steer = wl > 0.1 ? wish : S.dir; _c.copy(steer).addScaledVector(r, -steer.dot(r)); v.addScaledVector(_c, (wl > 0.1 ? 26 : 8) * dt);
       // keep the swing in its plane: damp sideways drift you are not asking for (no endless circling)
@@ -179,9 +200,9 @@ export class Player {
       // a hard turn (or a second tap) fires a new web that way at once
       this.redirectT = (this.redirectT || 0) - dt;
       const hv = Math.hypot(v.x, v.z), turn = wl > 0.6 && hv > 4 ? (v.x * wish.x + v.z * wish.z) / hv : 1;
-      if ((I.hit.traverse && S.age > 0.25) || (turn < -0.3 && S.age > 0.6 && this.redirectT <= 0)) this.redirect(wl > 0.1 ? wish : _d.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)));
-      // holding on: chain to the next web once we swing up past the anchor
-      else if (I.down.traverse && ((r.y > 0.2 && v.y > 0 && (r.x * v.x + r.z * v.z) > 0 && S.age > 0.35) || S.age > 1.8)) { this.endSwing(true); this.startSwing(wl > 0.1 ? wish : _d.set(v.x, 0, v.z)); }
+      if (I.hit.traverse && S.age > 0.3) this.redirect(wl > 0.1 ? wish : _d.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)));
+      // holding on: let go near the top of the forward arc and fly; the next web fires after a beat (see swingCD)
+      else if (I.down.traverse && S.age > 0.5 && r.y > -0.32 && v.y > 1 && (r.x * v.x + r.z * v.z) > 0) this.endSwing(true);
       if (this.swing && !I.down.traverse) this.endSwing(true);
     } else if (this.grounded) {
       if (this.dodgeT <= 0 && this.lungeT <= 0) { const W = G.weapons, cw = W.current, sp = (I.down.sprint && !(cw && W.aimK > 0.5) ? 13 : 7.5) * (this.swims ? 0.45 : 1) * (this.hero.speed || 1) * (cw && cw.heavy && W.firedT < 0.5 ? cw.heavy : 1) * (cw && W.aimK > 0.5 ? 0.6 : 1), k = 1 - Math.exp(-(wl > 0.05 ? 11 : 14) * dt); v.x += (wish.x * sp * wl - v.x) * k; v.z += (wish.z * sp * wl - v.z) * k; }
@@ -225,7 +246,7 @@ export class Player {
       // safety net: never end a step inside a building
       if (G.world.insideAny(p)) { p.set(_w.px, _w.py, _w.pz); v.x *= -0.1; v.z *= -0.1; if (!wall) wall = { x: 0, z: 0, box: null }; }
     }
-    if (this.swing && wall) { this.endSwing(false); v.y = Math.max(v.y, 7); this.wallT = 0; }
+    if (this.swing && wall) { this.endSwing(false); v.y = Math.max(v.y, 2.5); this.wallT = 0; }
     else if (this.swing && (grounded || p.y > this.swing.anchor.y - 1.5)) this.endSwing(!grounded);
     if (this.zip && wall) { this.zip = null; this.rope.visible = false; }
     // water: swim at the surface (Rime freezes it instead)
@@ -233,7 +254,7 @@ export class Player {
     if (out.ground < -0.5 && p.y <= (this.hero.freezesWater ? 0.02 : -0.75)) { if (this.hero.freezesWater) { p.y = 0.02; if (Math.hypot(v.x, v.z) > 1 && Math.random() < dt * 30) G.fx.burst(p, 0xbfeaff, 1, 0.5, 1.2, 2.2); } else { p.y = -0.75; this.swims = true; if (Math.random() < dt * 10) G.fx.burst(_c.copy(p).setY(0), 0xffffff, 2, 2, 0.5, 1, 5); } if (v.y < 0) v.y = 0; grounded = true; }
     if (grounded && !this.grounded && this.fallV < -24) { this.landT = 0.5; G.vfx.shock(_c.copy(p).setY(p.y + 0.1), { radius: 4, color: 0xdddddd, life: 0.35, flat: true }); G.vfx.emit('dust', _c, { n: 10, speed: 5, life: 1, size: 1, spread: 1 }); G.shake = Math.max(G.shake, 0.3); G.audio.land(); }
     this.landT = Math.max(0, (this.landT || 0) - dt); if (this.landT > 0) A.land = this.landT / 0.5;
-    if (this.trick) { this.trick.t += dt / 0.8; if (grounded || this.swing || this.zip || this.trick.t >= 1) this.trick = null; else A.flip = Math.sin(this.trick.t * Math.PI); }
+    if (this.trick) { this.trick.t += dt / (this.trick.dur || 0.8); if (grounded || this.swing || this.zip || this.trick.t >= 1) this.trick = null; else { A.flip = Math.sin(this.trick.t * Math.PI); A.trick = this.trick.kind; } }
     if (!grounded && !this.swing && !this.zip && !this.trick && !this.gliding && !took && v.y < -11) A.dive = clamp((-v.y - 11) / 14, 0, 1);
     this.fallV = v.y; this.grounded = grounded; if (grounded) this.jumps = 0; if (wall) this.lastWall = wall; this.wall = wall;
     this.speed = Math.hypot(v.x, v.z);
@@ -260,7 +281,10 @@ export class Player {
     this.lean.x = damp(this.lean.x, lx, 10, dt); this.lean.y = damp(this.lean.y, lz, 10, dt);
     if (hanging || Math.abs(this.lean.x) + Math.abs(this.lean.y) > 0.01) { r.root.rotation.x = this.lean.x; r.root.rotation.z = this.lean.y; }
     if (this.trick) { const t = this.trick.t, e = t * t * (3 - 2 * t), th = e * Math.PI * 2, hip = 0.95, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-      if (this.trick.kind === 'twist') r.root.rotation.y = this.yaw + th;
+      if (this.trick.kind === 'spread') { r.root.rotation.y = this.yaw + th * 0.5; }
+      else if (this.trick.kind === 'double') { r.root.rotation.y = this.yaw + th * 2; r.root.rotation.x = Math.sin(e * Math.PI) * 0.5; }
+      else if (this.trick.kind === 'back') { r.root.rotation.x = -th; r.root.position.x += fx * hip * Math.sin(th); r.root.position.z += fz * hip * Math.sin(th); r.root.position.y += hip * (1 - Math.cos(th)); }
+      else if (this.trick.kind === 'twist') r.root.rotation.y = this.yaw + th;
       else if (this.trick.kind === 'side') { r.root.rotation.z = th; r.root.position.x += Math.cos(this.yaw) * hip * Math.sin(th); r.root.position.z -= Math.sin(this.yaw) * hip * Math.sin(th); r.root.position.y += hip * (1 - Math.cos(th)); }
       else { r.root.rotation.x = th; r.root.position.x -= fx * hip * Math.sin(th); r.root.position.z -= fz * hip * Math.sin(th); r.root.position.y += hip * (1 - Math.cos(th)); } }
     if (!to) { this.web.visible = this.webHalo.visible = false; return; }
@@ -281,7 +305,7 @@ export class Player {
   }
   updateCamera(dt) {
     if (G.debugCam) { const c = G.debugCam; G.camera.position.set(c[0], c[1], c[2]); G.camera.lookAt(c[3], c[4], c[5]); return; }
-    const cam = G.camera, car = this.mode === 'car', sp = this.vel.length(), W = G.weapons, w = W && W.current, aim = w ? W.aimK : 0;
+    const cam = G.camera, air = this.mode === 'air', car = this.mode === 'car' || air, sp = this.vel.length(), W = G.weapons, w = this.mode === 'foot' && W && W.current, aim = w ? W.aimK : 0;
     // recoil kicks the view up, then settles
     if (this.recoil) { this.camPitch = clamp(this.camPitch - this.recoil * 0.6, -1.25, 1.35); this.recoil = 0; }
     // swinging or running fast with no camera input: swing the camera round behind your direction of travel
@@ -291,7 +315,7 @@ export class Player {
     // armed: look past the right shoulder so the crosshair is clear of your hero
     this.shoulder = damp(this.shoulder || 0, w && !car ? 0.75 : 0, 8, dt);
     const right = _d.set(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw)), pivot = _c.copy(this.camT).addScaledVector(right, this.shoulder);
-    let dist = car ? 8.2 + Math.min(5, sp * 0.07) : lerp(5 + Math.min(5, sp * 0.07), w && w.zoom ? 0.6 : 2.4, aim);
+    let dist = air ? (this.craft && this.craft.kind === 'jet' ? 24 : 17) + Math.min(10, sp * 0.06) : car ? 8.2 + Math.min(5, sp * 0.07) : lerp(5 + Math.min(5, sp * 0.07), w && w.zoom ? 0.6 : 2.4, aim);
     const r0 = pivot.clone(); G.world.raycast(r0, dir, dist + 0.4, hit); if (hit.hit) dist = Math.max(0.7, hit.t - 0.4);
     this.camDist = damp(this.camDist || dist, dist, dist < (this.camDist || 99) ? 30 : 6, dt);
     cam.position.copy(r0).addScaledVector(dir, this.camDist);
