@@ -94,7 +94,7 @@ async function boot() {
     if (G.nav) G.nav.clear();
     if (G.events) G.events.list.length = 0;
     if (G.fauna) G.fauna.clear();
-    if (G.air) { if (G.player && G.player.craft) G.player.exitCraft(true); for (const B of G.air.live.values()) G.air.drop(B); G.air.live.clear(); }
+    if (G.air) { if (G.player && G.player.craft) G.player.exitCraft(true); for (const B of G.air.live.values()) G.air.drop(B); G.air.live.clear(); G.air.clearPads(); }
     const p = Geo.setOrigin(lat, lon, city ? zone : null); City.attach(city); G.world.setCity(city);
     G.world.loadAll(p.x, p.z);
     // land on the ground or a roof, never inside a building
@@ -106,13 +106,13 @@ async function boot() {
     G.loadMs = Math.round(performance.now() - t0); console.info('world ready in', G.loadMs, 'ms');
     return city;
   };
-  G.travel = (lat, lon) => {
+  G.travel = (lat, lon, after) => {
     $('loading').style.display = 'grid'; $('loading').style.opacity = 1; $('loadMsg').textContent = 'Travelling…';
     setTimeout(async () => {
       const city = await place(lat, lon); G.player.camYaw = Math.random() * 6;
       if (G.state === 'map' || G.state === 'title') G.closeMap(true);
       const nc = Geo.nearestCity(lat, lon); if (city) G.ui.toast(`Welcome to ${city.name}`, 'Real streets and buildings from OpenStreetMap'); else if (nc.city && nc.km < 60) G.ui.toast(nc.km < Geo.cityRadiusKm(nc.city[3]) ? `Welcome to ${nc.city[0]}` : `${Math.round(nc.km)} km outside ${nc.city[0]}`, nc.city[4]);
-      persist(); $('loading').style.opacity = 0; setTimeout(() => $('loading').style.display = 'none', 500);
+      if (after) after(city); persist(); $('loading').style.opacity = 0; setTimeout(() => $('loading').style.display = 'none', 500);
     }, 60);
   };
   const setState = s => { G.state = s; $('hud').classList.toggle('on', s === 'play'); $('title').classList.toggle('on', s === 'title'); $('mapScreen').classList.toggle('on', s === 'map'); $('pause').classList.toggle('on', s === 'pause'); $('lmap').classList.toggle('on', s === 'lmap'); $('arsenal').classList.toggle('on', s === 'arsenal'); if (s !== 'play' && document.pointerLockElement) document.exitPointerLock(); };

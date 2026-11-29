@@ -60,7 +60,7 @@ function makeCivHeli(col) {
 }
 
 export class Air {
-  constructor() { this.live = new Map(); this.t = 0; this.craft = []; this.jets = []; this.missileT = 0; }
+  constructor() { this.live = new Map(); this.t = 0; this.craft = []; this.jets = []; this.missileT = 0; this.pads = []; this.lightMats = []; }
   local(a) { const cosB = Geo.cosB; return { x: a[2] * M * cosB - Geo.ox * CH, z: -a[1] * M - Geo.oz * CH }; }
   build(a) {
     const m = MATS(), { x, z } = this.local(a), g0 = Geo.height(x, z), hd = a[3] * Math.PI / 180, grp = new THREE.Group(), parts = new Map(), solids = [];
@@ -75,6 +75,13 @@ export class Air {
     box(70, 18, 380, m.glass, -430, 0, 0, true); box(74, 1.2, 384, m.white, -430, 18, 0); for (let i = 0; i < 6; i++) box(30, 6, 4, m.grey, -385, 4, -150 + i * 60, false);
     box(9, 52, 9, m.white, -380, 0, 260, true); box(16, 6, 16, m.glass, -380, 52, 260, true); box(17, 1, 17, m.dark, -380, 58, 260);
     for (const zz of [-260, -180]) { const hg = new THREE.CylinderGeometry(24, 24, 60, 20, 1, false, -Math.PI / 2, Math.PI); hg.rotateX(Math.PI / 2); hg.scale(1, 0.75, 1); put(hg, m.grey, -330, 0, zz); solids.push(...[]); }
+    // runway edge lights (white), threshold bars (green/red) and blue taxiway lights: they glow at dusk and at night
+    { const lg = new THREE.SphereGeometry(0.45, 8, 6), pts = [], add = (lx, lz, col) => pts.push([lx, lz, col]);
+      for (let zz = -1480; zz <= 1480; zz += 60) { add(-24, zz, 0xfff4dc); add(24, zz, 0xfff4dc); add(-80, zz, 0x3a7aff); }
+      for (let xx = -20; xx <= 20; xx += 5) { add(xx, -1505, 0x30ff60); add(xx, 1505, 0xff3030); }
+      for (let i = 1; i <= 8; i++) add(0, -1500 - i * 40, 0xffffff);
+      const im = new THREE.InstancedMesh(lg, new THREE.MeshBasicMaterial({ toneMapped: false }), pts.length), M4 = new THREE.Matrix4(), C = new THREE.Color();
+      pts.forEach(([lx, lz, col], i) => { M4.makeTranslation(lx, 0.5, lz); im.setMatrixAt(i, M4); im.setColorAt(i, C.set(col)); }); im.frustumCulled = false; grp.add(im); this.lightMats.push(im.material); }
     for (const [mat, list] of parts) { const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.receiveShadow = true; mesh.castShadow = mat !== m.runway && mat !== m.apron && mat !== m.grass; grp.add(mesh); }
     grp.position.set(x, g0, z); grp.rotation.y = hd; G.scene.add(grp); for (const s of solids) G.world.dyn.push(s);
     // aircraft parked on the apron, nose toward the runway
@@ -84,6 +91,31 @@ export class Air {
     for (let i = 0; i < 2; i++) { const [wx, wz] = toW(-250, 120 + i * 40); craft.push(this.spawn('heli', wx, wz, hd + Math.PI / 2, g0, [0xd8301e, 0x2a6ab8][i])); }
     return { a, grp, solids, craft };
   }
+  // the closest airport to a point, anywhere on Earth
+  nearestAirport(x, z) { let best = null; for (const a of AIRPORTS) { const l = this.local(a), d = Math.hypot(l.x - x, l.z - z); if (!best || d < best.d) best = { a, x: l.x, z: l.z, d, name: a[0] }; } return best; }
+  // travel straight to the apron, beside the parked jets, facing them
+  goto(a) { const l = this.local(a), hd = a[3] * Math.PI / 180, lx = -200, lz = -75, wx = l.x + lx * Math.cos(hd) + lz * Math.sin(hd), wz = l.z - lx * Math.sin(hd) + lz * Math.cos(hd);
+    G.travel(Geo.toLat(wz), Geo.toLon(wx), () => { this.t = 0; this.update(0); G.player.camYaw = hd + Math.PI / 2; G.player.camPitch = 0.1; G.ui.toast(a[0], 'Walk up to a jet or helicopter and press F (FLY on touch)'); }); }
+  // a helipad with a helicopter in every neighbourhood, so there is always something to fly nearby
+  helipad(min = 35, max = 220) {
+    const p = G.player.pos; let spot = null;
+    for (let r = min; r < max && !spot; r += 12) for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + r, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, h = Geo.height(x, z); if (h < 1 || this.reservedAt(x, z)) continue;
+      let hit = false; G.world.forBoxes(x - 11, z - 11, x + 11, z + 11, b => { if (b.maxy > h + 0.6) hit = true; }); if (hit) continue; if (Math.abs(Geo.height(x + 6, z) - h) > 1.2 || Math.abs(Geo.height(x, z + 6) - h) > 1.2) continue; spot = { x, z, h }; break; }
+    if (!spot) return null;
+    const grp = new THREE.Group(), c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = '#3a3d40'; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill(); g.strokeStyle = '#f2c230'; g.lineWidth = 12; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.stroke();
+    g.fillStyle = '#f4f4f0'; g.fillRect(84, 66, 22, 124); g.fillRect(150, 66, 22, 124); g.fillRect(84, 117, 88, 22);
+    const tex = new THREE.CanvasTexture(c); tex.anisotropy = 8; const pad = new THREE.Mesh(new THREE.CircleGeometry(9, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -4 }));
+    pad.position.y = 0.08; pad.receiveShadow = true; grp.add(pad);
+    const lm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0x40ff70, toneMapped: false }), 12), M4 = new THREE.Matrix4();
+    for (let i = 0; i < 12; i++) { M4.makeTranslation(Math.sin(i / 12 * 6.283) * 9.4, 0.2, Math.cos(i / 12 * 6.283) * 9.4); lm.setMatrixAt(i, M4); } grp.add(lm); this.lightMats.push(lm.material);
+    grp.position.set(spot.x, spot.h, spot.z); G.scene.add(grp);
+    const cols = [0xd8301e, 0x2a6ab8, 0x1a1a1a, 0xf0f0f0, 0x2a8a4a], heli = this.spawn('heli', spot.x, spot.z, Math.random() * 6.28, spot.h, cols[Math.random() * cols.length | 0]);
+    const P = { x: spot.x, z: spot.z, grp, craft: heli, lm: lm.material }; this.pads.push(P); return P;
+  }
+  dropPad(P) { G.scene.remove(P.grp); freeTree(P.grp); if (P.craft && P.craft !== G.player.craft && !P.craft.dead) { G.scene.remove(P.craft.root); freeTree(P.craft.root); P.craft.dead = true; this.craft = this.craft.filter(c => c !== P.craft); } this.lightMats = this.lightMats.filter(m => m !== P.lm); }
+  clearPads() { for (const P of this.pads) this.dropPad(P); this.pads.length = 0; }
+  padMarkers() { return this.pads.filter(P => P.craft && !P.craft.dead && P.craft.parked !== false && !P.craft.flown).map(P => ({ x: P.craft.pos.x, z: P.craft.pos.z })); }
   spawn(kind, x, z, yaw, g0, col) {
     const root = kind === 'jet' ? makeJet(col) : makeCivHeli(col); root.position.set(x, g0 + (kind === 'jet' ? 1.65 : 1.5), z); root.rotation.order = 'YXZ'; root.rotation.y = yaw; G.scene.add(root);
     const c = { kind, root, pos: root.position, vel: new THREE.Vector3(), yaw, pitch: 0, roll: 0, speed: 0, thr: 0, hp: 100, parked: true, dead: false };
@@ -91,12 +123,15 @@ export class Air {
   }
   // parked aircraft near the player (for stealing)
   nearest(p, r = 8) { let best = null, bd = r; for (const c of this.craft) { if (c.dead || c.flown === G.player) continue; const d = c.pos.distanceTo(p); if (d < bd) { bd = d; best = c; } } return best; }
-  drop(B) { G.scene.remove(B.grp); freeTree(B.grp); G.world.dyn = G.world.dyn.filter(d => d.airport !== B.a[0]); for (const c of B.craft) if (c !== G.player.craft) { G.scene.remove(c.root); freeTree(c.root); c.dead = true; } this.craft = this.craft.filter(c => !c.dead); }
+  drop(B) { B.grp.traverse(o => { if (o.isInstancedMesh) this.lightMats = this.lightMats.filter(m => m !== o.material); }); G.scene.remove(B.grp); freeTree(B.grp); G.world.dyn = G.world.dyn.filter(d => d.airport !== B.a[0]); for (const c of B.craft) if (c !== G.player.craft) { G.scene.remove(c.root); freeTree(c.root); c.dead = true; } this.craft = this.craft.filter(c => !c.dead); }
   update(dt) {
     const p = G.player ? G.player.pos : null; if (!p) return;
     this.t -= dt;
     if (this.t <= 0) { this.t = 2;
       for (const [k, B] of this.live) { const l = this.local(B.a); if (Math.hypot(l.x - p.x, l.z - p.z) > 4000) { this.drop(B); this.live.delete(k); } }
+      for (let i = this.pads.length - 1; i >= 0; i--) { const P = this.pads[i]; if (Math.hypot(P.x - p.x, P.z - p.z) > 2500) { this.dropPad(P); this.pads.splice(i, 1); } }
+      if (G.player.mode === 'foot' && !this.pads.some(P => P.craft.parked && !P.craft.dead && Math.hypot(P.x - p.x, P.z - p.z) < 700)) { if (this.pads.length >= 3) { this.dropPad(this.pads[0]); this.pads.shift(); } const P = this.helipad(60, 260); if (P && !this.hinted) { this.hinted = true; G.ui.toast('Helicopter nearby', 'Yellow H on your radar · press F (FLY) to steal it · ✈ Airport on the map for jets'); } }
+      { const n = G.sky ? G.sky.night : 0, k = 0.35 + n * 2.2; for (const m of this.lightMats) { if (!m.userData.base) m.userData.base = m.color.clone(); m.color.copy(m.userData.base).multiplyScalar(k); } }
       for (const a of AIRPORTS) { if (this.live.has(a[0])) continue; const l = this.local(a); const d = Math.hypot(l.x - p.x, l.z - p.z); if (d < 3000) { this.live.set(a[0], this.build(a)); if (d < 2600) G.ui.toast(a[0], 'Airport: steal a jet or a helicopter (F / CAR)'); } }
     }
     for (const c of this.craft) if (c.kind === 'heli' && c.root.userData.rotor) c.root.userData.rotor.rotation.y += dt * (c.flown ? 32 : 0);
