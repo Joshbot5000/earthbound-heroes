@@ -8,12 +8,12 @@ import { City } from './city.js';
 
 const V = () => new THREE.Vector3(), _a = V();
 export class Events {
-  constructor() { this.list = []; this.t = 12; this.cash = 0; try { this.cash = +(localStorage.getItem('eh.cash') || 0); } catch (e) { } }
+  constructor() { this.list = []; this.t = 6; this.cash = 0; try { this.cash = +(localStorage.getItem('eh.cash') || 0); } catch (e) { } }
   pay(n, why) { this.cash += n; try { localStorage.setItem('eh.cash', this.cash); } catch (e) { } G.ui.toast(`+$${n.toLocaleString()}`, why); G.audio.ping && G.audio.ping(G.player.pos); }
   spot(min, max) { const E = G.ents, p = G.player.pos; return City.active && City.inside(p.x, p.z) ? E.cityRoadSpot(min, max) : E.roadSpot(min, max); }
   start() {
     const p = G.player.pos, urban = (City.active && City.inside(p.x, p.z)) || Geo.urban(p.x, p.z) > 0.15;
-    if (!urban || G.wanted.level >= 3) return;
+    if (!urban || G.wanted.level >= 4) return;
     const kinds = ['shootout', 'getaway', 'heist', 'deal', 'getaway', 'shootout'], kind = kinds[Math.random() * kinds.length | 0];
     const s = this.spot(90, 170); if (!s) return; const at = s.e !== undefined ? (() => { const o = {}; City.along(s.e, s.s, s.dir, 0, o); return o; })() : s;
     const x = at.x, z = at.z, E = G.ents, ev = { kind, x, z, npcs: [], cars: [], t: 0, done: false };
@@ -38,7 +38,7 @@ export class Events {
   }
   update(dt) {
     if (!G.player) return; const p = G.player.pos;
-    this.t -= dt; if (this.t <= 0) { this.t = 35 + Math.random() * 30; if (this.list.length < 2) this.start(); }
+    this.t -= dt; if (this.t <= 0) { this.t = 18 + Math.random() * 20; if (this.list.length < 3) this.start(); }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const ev = this.list[i]; ev.t += dt;
       if (ev.runner) { ev.x = ev.runner.pos.x; ev.z = ev.runner.pos.z; if (ev.runner.dead || ev.runner.hp < 40) { if (!ev.done) { ev.done = true; this.pay(2500, 'Getaway stopped'); } } }

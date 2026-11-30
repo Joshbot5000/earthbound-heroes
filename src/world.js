@@ -461,6 +461,8 @@ export class World {
       const inside = insideSolid(b, p.x, p.z), d2 = nearestWall(b, p.x, p.z, _n);
       if (!inside && d2 >= r * r) return;
       if (p.y > b.maxy - 0.7 - Math.max(0, -v.y) * 0.035 && v.y <= 0.5 && (inside || d2 < r * r * 0.25)) { p.y = b.maxy; if (v.y < 0) v.y = 0; out.grounded = true; out.box = b; return; }
+      // feet level with the roof and only overhanging the edge: no wall to cling to - you simply step off
+      if (!inside && p.y > b.maxy - 0.45) return;
       let ox = p.x - _n.x, oz = p.z - _n.z; const d = Math.sqrt(d2) || 1e-6; ox /= d; oz /= d;
       if (inside) { ox = -ox; oz = -oz; p.x = _n.x + ox * r; p.z = _n.z + oz * r; } else { p.x = _n.x + ox * r; p.z = _n.z + oz * r; }
       const vn = v.x * ox + v.z * oz; if (vn < 0) { v.x -= vn * ox; v.z -= vn * oz; }

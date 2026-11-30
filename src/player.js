@@ -7,8 +7,10 @@ import { makeRig, animateRig, setRigOpacity } from './rig.js';
 import { nearestWall } from './solid.js';
 import { Beam } from './vfx.js';
 
+const _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const V = () => new THREE.Vector3(), _a = V(), _b = V(), _c = V(), _d = V(), out = {}, hit = {}, _w = {};
 const GRAV = 26;
+const grounded0 = p => p.grounded;
 
 export class Player {
   constructor(heroes) {
@@ -27,15 +29,32 @@ export class Player {
     this.web.mat.uniforms.uCol.value.set(this.hero.rope).multiplyScalar(0.8); this.endSwing(false); this.override = null; G.powers && G.powers.reset();
   }
   get eye() { return _d.copy(this.pos).setY(this.pos.y + 1.5); }
-  teleport(x, z, y) { this.pos.set(x, y ?? Math.max(Geo.height(x, z), 0) + 0.2, z); this.vel.set(0, 0, 0); this.endSwing(false); this.zip = null; if (this.car) this.exitCar(true); this.camT.copy(this.pos); }
+  teleport(x, z, y) { this.removeChute && this.canopy && this.removeChute(); this.pos.set(x, y ?? Math.max(Geo.height(x, z), 0) + 0.2, z); this.vel.set(0, 0, 0); this.endSwing(false); this.zip = null; if (this.car) this.exitCar(true); this.camT.copy(this.pos); }
   aim(max = 160) {                       // where the centre of the screen is pointing
     const c = G.camera; c.getWorldDirection(_a); G.world.raycast(c.position, _a, max + 8, hit);
     return { point: new THREE.Vector3(hit.x, hit.y, hit.z), dir: _a.clone(), hit: hit.hit, nx: hit.nx, ny: hit.ny, nz: hit.nz, box: hit.box };
   }
   damage(d, from) {
+    // in a vehicle the vehicle takes the hit, not you
+    if (this.mode === 'car' && this.car && !this.car.dead) { this.car.damage(d * 1.1); G.ui.hurt(); return; }
+    if (this.mode === 'air' && this.craft && !this.craft.dead) { G.air.hitCraft(this.craft, d); return; }
     if (this.iframes > 0 || this.dead) return; this.hp -= d * (this.hero.armor || 1); this.hurtT = 0; G.ui.hurt(); G.audio.hit(this.pos);
     if (this.hp <= 0) { this.dead = true; this.respawnT = 3.5; this.endSwing(false); if (this.car) this.exitCar(true); G.ui.toast('Knocked out', 'Getting back up…'); }
   }
+  // ---------- parachute ----------
+  deployChute(delay = 0) { this.chuteT = delay; this.chuteOn = delay <= 0; if (this.chuteOn) this.openChute(); else this.chutePending = true; }
+  openChute() {
+    if (!this.canopy) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 32; const x = c.getContext('2d'); const cols = ['#e8452a', '#f4f0e6', '#e8452a', '#2a5ab8', '#f4f0e6', '#2a5ab8']; for (let i = 0; i < 12; i++) { x.fillStyle = cols[i % cols.length]; x.fillRect(i * 256 / 12, 0, 256 / 12 + 1, 32); }
+      const g = new THREE.Group(), cm = new THREE.Mesh(new THREE.SphereGeometry(4.6, 24, 6, 0, Math.PI * 2, 0, Math.PI / 2.6).scale(1, 0.42, 0.62), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide, roughness: 0.8 }));
+      cm.position.y = 6.2; cm.castShadow = true; g.add(cm); const pts = [];
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, ex = Math.sin(a) * 4.6 * Math.sin(Math.PI / 2.6), ez = Math.cos(a) * 4.6 * Math.sin(Math.PI / 2.6) * 0.62, ey = 6.2 + 4.6 * Math.cos(Math.PI / 2.6) * 0.42; pts.push(ex, ey, ez, ex > 0 ? 0.25 : -0.25, 1.75, 0); }
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x333333 })));
+      this.canopy = g; G.scene.add(g);
+    }
+    this.canopy.visible = true; this.canopy.scale.set(0.2, 0.2, 0.2); this.chuteOn = true; this.chutePending = false; this.endSwing(false); G.audio.whoosh && G.audio.whoosh(1);
+  }
+  removeChute() { this.chuteOn = false; this.chutePending = false; if (this.canopy) this.canopy.visible = false; }
   // ---------- swinging ----------
   // Pick a web anchor the way Spider-Man does: ahead of and above you in the direction you want to go,
   // on the nearest building face, tree or lamp. With nothing nearby over a city, the web still catches.
@@ -107,20 +126,26 @@ export class Player {
   // ---------- aircraft ----------
   enterCraft(c) {
     this.endSwing(false); this.mode = 'air'; this.craft = c; c.flown = this; c.parked = false; this.rig.root.visible = false; this.override = null; this.lookIdle = 9;
-    G.wanted.crime(2.5); G.audio.door && G.audio.door();
-    G.ui.toast(c.kind === 'jet' ? 'Private jet stolen' : 'Helicopter stolen', c.kind === 'jet' ? 'JUMP = throttle up · stick back = climb · FIRE = missiles · F = bail out' : 'JUMP = climb · DODGE = descend · stick = fly · FIRE = missiles · F = bail out');
+    const T = c.T; G.wanted.crime(T.military ? 9 : 2.5); G.audio.door && G.audio.door(); this.removeChute();
+    if (T.military && c.base && G.bases) G.bases.alarm(c.base);
+    const keys = this.touchUI ? '' : T.heli ? 'Space climb · C descend · Shift boost · ' : 'Space throttle · C slow · Shift boost · ';
+    G.ui.toast(T.name + ' stolen', keys + (T.cannon ? 'FIRE = cannon · Q / MSL = missiles · R / FLARE' : 'FIRE = missiles') + ' · V / VIEW = cockpit · F = bail out');
   }
   exitCraft(crashed) {
     const c = this.craft; if (!c) return; this.mode = 'foot'; this.craft = null; c.flown = null; this.rig.root.visible = true;
     const g = G.world.groundAt(c.pos.x, c.pos.z), airborne = c.pos.y > g + 4 && !crashed;
     this.pos.set(c.pos.x + Math.cos(c.yaw) * 3, c.pos.y + (airborne ? -2 : 0.5), c.pos.z - Math.sin(c.yaw) * 3); this.vel.copy(c.vel).multiplyScalar(airborne ? 0.4 : 0); this.vel.y = airborne ? 4 : 0; this.grounded = false;
-    if (airborne && !c.dead) { c.loose = true; G.ui.toast('Bailed out', 'Swing, glide or brace for landing'); }
+    if (airborne && !c.dead) { c.loose = true; if (g + 4 < c.pos.y - 22) { this.deployChute(0.9); G.ui.toast('Bailed out', 'Parachute opens in a moment · JUMP cuts it away'); } else G.ui.toast('Bailed out', 'Brace for landing'); }
+    this.cockpit = false;
   }
   updateAir(dt, I) {
     const c = this.craft; if (!c || c.dead) { this.exitCraft(true); return; }
     G.air.fly(c, dt, I); this.speed = c.speed; this.grounded = false;
     if (I.hit.interact) { this.exitCraft(false); return; }
-    if (this.lookIdle > 0.8) { this.camYaw += angDiff(this.camYaw, c.yaw + Math.PI) * Math.min(1, 3 * dt); this.camPitch = damp(this.camPitch, c.kind === 'jet' ? 0.15 - c.pitch * 0.6 : 0.3, 2.5, dt); }
+    if (I.hit.melee) { this.cockpit = !this.cockpit; G.ui.toast(this.cockpit ? 'Cockpit view' : 'Chase view'); }
+    if (this.lookIdle > 0.8 || this.cockpit) { const k = this.cockpit ? 6 : 3; if (this.cockpit && this.lookIdle > 0.8) { this.cockYaw = damp(this.cockYaw || 0, 0, 3, dt); this.cockPitch = damp(this.cockPitch || 0, 0, 3, dt); }
+      if (!this.cockpit) { this.camYaw += angDiff(this.camYaw, c.yaw + Math.PI) * Math.min(1, k * dt); this.camPitch = damp(this.camPitch, !c.T.heli ? 0.15 - c.pitch * 0.6 : 0.3, 2.5, dt); } }
+    if (this.cockpit) this.camYaw = c.yaw + Math.PI + (this.cockYaw || 0);
   }
   exitCar(force) {
     const c = this.car; if (!c) return; this.mode = 'foot'; this.car = null; c.ai = 'none'; c.occupied = false; this.rig.root.visible = true;
@@ -213,10 +238,13 @@ export class Player {
     A.wall = 0;
     if (this.wall && !this.grounded && !this.swing && !this.zip && !took && !this.dead) {
       const n = this.wall, into = -(wish.x * n.x + wish.z * n.z);
-      if (wl > 0.2 && (into > 0.55 || this.wallT < 2.6)) {
+      const top = n.box ? n.box.maxy : 1e9, nearTop = p.y > top - 2.2;
+      // reaching the top of a climb: haul yourself over the ledge onto the roof
+      if (into > 0.55 && nearTop && wl > 0.2) { v.y = Math.max(v.y, 7.5); v.x = -n.x * 5; v.z = -n.z * 5; this.mantleT = 0.35; }
+      else if (wl > 0.2 && (into > 0.55 || (this.wallT < 2.6 && p.y < top - 1.4))) {
         this.wallT += dt; this.jumps = 1;
-        if (into > 0.55) { v.y = damp(v.y, 13, 10, dt); v.x = -n.x * 2; v.z = -n.z * 2; gravity = 0; this.climbed = true; A.wall = 0.01; this.yaw = Math.atan2(-n.x, -n.z); }
-        else { const tx = wish.x + n.x * into, tz = wish.z + n.z * into, tl = Math.hypot(tx, tz) || 1; v.x = tx / tl * 14 - n.x * 2; v.z = tz / tl * 14 - n.z * 2; v.y = Math.max(v.y, 2.2 - this.wallT * 2); gravity = 6; A.wall = (tx * n.z - tz * n.x) > 0 ? 1 : -1; }
+        if (into > 0.55) { v.y = damp(v.y, 11, 8, dt); v.x = -n.x * 2; v.z = -n.z * 2; gravity = 0; this.climbed = true; A.climb = true; A.vy = v.y; this.yaw = Math.atan2(-n.x, -n.z); }
+        else { const tx = wish.x + n.x * into, tz = wish.z + n.z * into, tl = Math.hypot(tx, tz) || 1; v.x = tx / tl * 14 - n.x * 2; v.z = tz / tl * 14 - n.z * 2; v.y = Math.max(v.y, 2.2 - this.wallT * 2); gravity = 6; A.wall = (tx * n.z - tz * n.x) > 0 ? 1 : -1; A.wallRun = true; this.yaw = Math.atan2(tx, tz); }
         if (Math.random() < dt * 16) G.vfx.emit('dust', _c.copy(p).setY(p.y + 0.1), { n: 1, speed: 0.6, life: 0.7, size: 0.35 });
         if (I.hit.jump) { v.x = n.x * 10 + wish.x * 5; v.z = n.z * 10 + wish.z * 5; v.y = 13; this.wall = null; I.hit.jump = false; G.audio.jump(); }
       }
@@ -235,6 +263,11 @@ export class Player {
       this.gliding = true; v.y = damp(v.y, -4.5, 6, dt); gravity = 4; const f = wl > 0.1 ? wish : _c.set(v.x, 0, v.z).normalize(), hs = Math.hypot(v.x, v.z), tgt = Math.max(hs, 22);
       v.x = damp(v.x, f.x * tgt, 1.6, dt); v.z = damp(v.z, f.z * tgt, 1.6, dt); A.fly = true; if (Math.random() < dt * 14) { const sd = Math.random() < 0.5 ? 1 : -1; G.vfx.emit('glow', _c.set(p.x + Math.cos(this.yaw) * 0.8 * sd, p.y + 1.3, p.z - Math.sin(this.yaw) * 0.8 * sd), { n: 1, speed: 0.2, life: 0.5, size: 0.1, color: this.hero.rope }); }
     }
+    if (this.chutePending) { this.chuteT -= dt; if (this.chuteT <= 0 && !grounded0(this)) this.openChute(); }
+    if (this.chuteOn) {
+      if (this.grounded || this.swing || this.zip || this.swims || (I.hit.jump && this.canopy.scale.x > 0.9)) this.removeChute();
+      else { gravity = 0; v.y = damp(v.y, -5.5, 2.2, dt); const tx = wl > 0.1 ? wish.x * 12 : v.x * 0.98, tz = wl > 0.1 ? wish.z * 12 : v.z * 0.98; v.x = damp(v.x, tx, 1.3, dt); v.z = damp(v.z, tz, 1.3, dt); A.chute = true;
+        const k = Math.min(1, this.canopy.scale.x + dt * 2.5); this.canopy.scale.set(k, k, k); this.canopy.position.copy(p); this.canopy.rotation.y = this.yaw; this.canopy.rotation.z = damp(this.canopy.rotation.z, -I.mx * 0.25, 3, dt); this.jumps = 2; } }
     v.y = Math.max(v.y - gravity * dt, -85);
     // integrate in small steps so fast movement cannot tunnel through walls
     const sp3 = v.length(), steps = Math.min(8, Math.ceil(sp3 * dt / 0.45)) || 1, h = dt / steps; let wall = null, grounded = false;
@@ -260,8 +293,9 @@ export class Player {
     this.speed = Math.hypot(v.x, v.z);
     // facing and animation
     const Wp = G.weapons, armed = Wp.current && (Wp.aimK > 0.2 || Wp.firedT < 0.8 || I.down.attack);
-    if (!this.dead && !A.wall) { if (took && this.override && this.override.yaw !== undefined) this.yaw = this.override.yaw; else if (armed && !this.swing) this.yaw += angDiff(this.yaw, this.camYaw + Math.PI) * Math.min(1, 20 * dt); else if (this.speed > 1.5 && !this.pending && this.attackT < 0.1) this.yaw += angDiff(this.yaw, Math.atan2(v.x, v.z)) * Math.min(1, 14 * dt); }
-    A.speed = grounded ? this.speed : 0; A.air = !grounded; A.vy = v.y; A.down = this.dead; if (took && this.override) Object.assign(A, this.override.anim);
+    if (!this.dead && !A.wall && !A.climb) { if (took && this.override && this.override.yaw !== undefined) this.yaw = this.override.yaw; else if (armed && !this.swing) this.yaw += angDiff(this.yaw, this.camYaw + Math.PI) * Math.min(1, 20 * dt); else if (this.speed > 1.5 && !this.pending && this.attackT < 0.1) this.yaw += angDiff(this.yaw, Math.atan2(v.x, v.z)) * Math.min(1, 14 * dt); }
+    this.mantleT = Math.max(0, (this.mantleT || 0) - dt); if (this.mantleT > 0 && !grounded) A.mantle = this.mantleT / 0.35;
+    A.speed = grounded ? this.speed : A.wallRun ? 12 : 0; A.air = !grounded && !A.climb && !A.wallRun && !A.mantle && !A.chute; A.vy = A.climb ? A.vy : v.y; A.down = this.dead; if (took && this.override) Object.assign(A, this.override.anim);
     if (armed && !A.swing && !this.dead) { A.aim = true; A.aim2 = !Wp.current.one; A.aimPitch = this.camPitch; }
     const r = this.rig; r.root.position.copy(p); r.root.rotation.y = this.yaw; if (this.swims) r.root.position.y -= 0.35;
     r.root.rotation.z = damp(r.root.rotation.z, this.swing ? clamp(-(v.x * Math.cos(this.yaw) - v.z * Math.sin(this.yaw)) * 0.02, -0.5, 0.5) : 0, 8, dt);
@@ -303,6 +337,15 @@ export class Player {
     // speed: wind-blown motes streaming past while swinging fast
     const sp = this.vel.length(); if (sp > 22 && Math.random() < dt * (sp - 18) * 1.5) { const f = _a.copy(this.vel).normalize(); G.vfx.emit('glow', _b.copy(p).addScaledVector(f, 8 + Math.random() * 6).add(_c.set((Math.random() - 0.5) * 8, Math.random() * 4 - 1, (Math.random() - 0.5) * 8)), { n: 1, speed: 0, life: 0.35, size: 0.05, color: 0xffffff, dir: _c.copy(f).multiplyScalar(-sp * 0.6) }); }
   }
+  // first person from the pilot's seat: the view follows the aircraft, the mouse / right side looks around the canopy
+  cockpitCam(dt) {
+    const c = this.craft, cam = G.camera, T = c.T, I = G.input; this.cockYaw = clamp((this.cockYaw || 0) - I.lookX, -2.4, 2.4); this.cockPitch = clamp((this.cockPitch || 0) + I.lookY, -1, 1);
+    c.root.updateMatrixWorld(true); cam.position.copy(_a.set(...T.eye)).applyMatrix4(c.root.matrixWorld);
+    c.root.getWorldQuaternion(cam.quaternion); cam.quaternion.multiply(_q.setFromEuler(_e.set(-this.cockPitch, Math.PI + this.cockYaw, 0, 'YXZ')));
+    if (T.heli) { cam.quaternion.multiply(_q.setFromEuler(_e.set(c.pitch * 0.5, 0, 0))); }
+    G.shake = Math.max(0, (G.shake || 0) - dt * 2.2); if (G.shake > 0) cam.position.add(_a.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(G.shake * 0.15));
+    const fov = clamp(70 + c.speed * 0.06 + (c.boosting ? 8 : 0), 70, 92); this.fov = damp(this.fov, fov, 4, dt); if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+  }
   updateCamera(dt) {
     if (G.debugCam) { const c = G.debugCam; G.camera.position.set(c[0], c[1], c[2]); G.camera.lookAt(c[3], c[4], c[5]); return; }
     const cam = G.camera, air = this.mode === 'air', car = this.mode === 'car' || air, sp = this.vel.length(), W = G.weapons, w = this.mode === 'foot' && W && W.current, aim = w ? W.aimK : 0;
@@ -315,7 +358,9 @@ export class Player {
     // armed: look past the right shoulder so the crosshair is clear of your hero
     this.shoulder = damp(this.shoulder || 0, w && !car ? 0.75 : 0, 8, dt);
     const right = _d.set(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw)), pivot = _c.copy(this.camT).addScaledVector(right, this.shoulder);
-    let dist = air ? (this.craft && this.craft.kind === 'jet' ? 24 : 17) + Math.min(10, sp * 0.06) : car ? 8.2 + Math.min(5, sp * 0.07) : lerp(5 + Math.min(5, sp * 0.07), w && w.zoom ? 0.6 : 2.4, aim);
+    if (air && this.cockpit && this.craft && !this.craft.dead) return this.cockpitCam(dt);
+    if (this.craft) this.craft.root.visible = true;
+    let dist = air ? (this.craft ? this.craft.T.cam : 17) + Math.min(10, sp * 0.06) : car ? 8.2 + Math.min(5, sp * 0.07) : lerp(5 + Math.min(5, sp * 0.07), w && w.zoom ? 0.6 : 2.4, aim);
     const r0 = pivot.clone(); G.world.raycast(r0, dir, dist + 0.4, hit); if (hit.hit) dist = Math.max(0.7, hit.t - 0.4);
     this.camDist = damp(this.camDist || dist, dist, dist < (this.camDist || 99) ? 30 : 6, dt);
     cam.position.copy(r0).addScaledVector(dir, this.camDist);

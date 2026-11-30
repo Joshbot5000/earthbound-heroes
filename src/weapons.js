@@ -113,7 +113,7 @@ export class Weapons {
   }
   // ---------- per frame ----------
   update(dt) {
-    const I = G.input, p = G.player, w = this.current, firing = !!(I.down.attack && w), canFire = !p.dead && G.state === 'play';
+    const I = G.input, p = G.player, w = this.current, firing = !!(I.down.attack && w), canFire = !p.dead && G.state === 'play' && p.mode !== 'air';
     if (this.held && p.rig && this.held.parent !== (this.held.userData.shoulder ? p.rig.root : p.rig.foreR)) this.attachModel(w);
     if (this.held) { this.held.visible = p.mode === 'foot'; if (this.held.userData.shoulder) { this.held.rotation.x = damp(this.held.rotation.x, clamp(p.camPitch - 0.12, -1, 1.1), 18, dt); if (this.held.userData.warhead) this.held.userData.warhead.visible = this.ammo[w.id] > 0 && this.reloadT <= 0; } }
     this.cool -= dt; this.firedT += dt; this.bloom = Math.max(0, this.bloom - dt * 3);
@@ -154,6 +154,7 @@ export class Weapons {
     for (const n of G.ents.npcs) { if (n.dead || (skip && skip.has(n))) continue; const s = n.rig.root.scale.x; const t = rayCapsule(o, d, n.pos.x, n.pos.y, n.pos.y + 1.8 * s, n.pos.z, 0.42 * s, best.t); if (t >= 0 && t < best.t) best = { t, type: 'npc', ent: n }; }
     for (const c of G.ents.cars) { if (c === G.player.car || (skip && skip.has(c))) continue; if (c.pos.distanceToSquared(o) > (best.t + 8) ** 2) continue; const t = rayCar(o, d, c, best.t); if (t >= 0 && t < best.t) best = { t, type: 'car', ent: c }; }
     const h = G.wanted.heli; if (h && !h.down) { _c.subVectors(h.pos, o); const tc = _c.dot(d); if (tc > 0 && tc < best.t + 8 && _c.lengthSq() - tc * tc < 6.5 * 6.5) best = { t: Math.max(0, tc - 3), type: 'heli' }; }
+    if (G.air) for (const e of G.air.foes) { if (e.dead) continue; _c.subVectors(e.pos, o); const tc = _c.dot(d); if (tc > 0 && tc < best.t + 8 && _c.lengthSq() - tc * tc < 7 * 7) best = { t: Math.max(0, tc - 3), type: 'foe', ent: e }; }
     // water surface
     if (d.y < -1e-3 && o.y > 0) { const tw = -o.y / d.y; if (tw < best.t && Geo.height(o.x + d.x * tw, o.z + d.z * tw) < -0.3) best = { t: tw, type: 'water' }; }
     // props along the ray (lamps, bins, trees)
@@ -279,6 +280,7 @@ export class Weapons {
       const c = h.ent; c.damage(dmg * 0.45, h.p.x, h.p.z); c.vel.addScaledVector(d, (w.knock || 1) * 0.6 * 1400 / c.spec.mass); if (c.ai === 'traffic' || c.ai === 'road') { c.ai = 'none'; c.touched = true; c.vel.set(Math.sin(c.yaw) * c.vf, 0, Math.cos(c.yaw) * c.vf); }
       G.vfx.emit('spark', h.p, { n: 8, speed: 7, life: 0.3, size: 0.07 }); G.audio.ping && G.audio.ping(h.p); if (c.police) G.wanted.crime(0.25); G.ui.hitmarker(false, false);
     } else if (h.type === 'heli') { G.wanted.hitHeli(dmg * 0.6); G.vfx.emit('spark', h.p, { n: 10, speed: 8, life: 0.35, size: 0.12 }); G.ui.hitmarker(!!(G.wanted.heli && G.wanted.heli.down), false); G.audio.ping && G.audio.ping(h.p); }
+    else if (h.type === 'foe') { G.air.hitFoe(h.ent, dmg * 0.7); G.vfx.emit('spark', h.p, { n: 10, speed: 8, life: 0.35, size: 0.12 }); G.ui.hitmarker(h.ent.dead, false); }
     else if (h.type === 'prop') { const q = h.ent; if (q.m < dmg * 4) G.props.knock(q, _c.copy(d).multiplyScalar(dmg * 0.12), h.p); G.fx.burst(h.p, 0xffe0a0, 5, 4, 0.2, 0.5, 10, 0.05); }
     else if (h.type === 'water') G.fx.burst(h.p, 0xdff0ff, 10, 3, 0.6, 0.9, 12, 0.2, _c.set(0, 5, 0));
     else if (h.type === 'world') {
@@ -293,8 +295,10 @@ export class Weapons {
   explode(p, w) {
     G.fx.explosion(p, w.blast / 8); G.ents.blast(p, w.blast, w.dmg, 13, null);
     const h = G.wanted.heli; if (h && !h.down && h.pos.distanceTo(p) < w.blast + 7) G.wanted.hitHeli(w.dmg * 1.2);
+    if (G.air && !w.enemy) G.air.blast(p, w);
     if (!w.enemy && G.ents.nearest(p, 80, n => n.kind === 'cop')) G.wanted.crime(1);
-    const d = G.player.pos.distanceTo(p); if (d < w.blast && G.player.mode === 'foot') { G.player.damage(w.dmg * (w.enemy ? 0.7 : 0.35) * (1 - d / w.blast)); G.player.vel.addScaledVector(_a.subVectors(G.player.pos, p).normalize(), 12); }
+    const d = G.player.pos.distanceTo(p); if (d < w.blast + 3 && G.player.mode !== 'foot' && w.enemy) G.player.damage(w.dmg * (1 - d / (w.blast + 3)));
+    if (d < w.blast && G.player.mode === 'foot') { G.player.damage(w.dmg * (w.enemy ? 0.7 : 0.35) * (1 - d / w.blast)); G.player.vel.addScaledVector(_a.subVectors(G.player.pos, p).normalize(), 12); }
   }
   updateProjectiles(dt) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
@@ -308,6 +312,7 @@ export class Weapons {
       const step = P.vel.length() * dt, dir = _b.copy(P.vel).normalize();
       let h = this.trace(m.position, dir, step + 0.3);
       if (P.enemy && h.type === 'none') { const pp = G.player.pos, cx = pp.x - m.position.x, cy = pp.y + 1 - m.position.y, cz = pp.z - m.position.z, tt = clamp((cx * dir.x + cy * dir.y + cz * dir.z), 0, step); if ((cx - dir.x * tt) ** 2 + (cy - dir.y * tt) ** 2 + (cz - dir.z * tt) ** 2 < 2.2 * 2.2) h = { type: 'player', t: tt, n: { x: 0, y: 1, z: 0 }, p: new THREE.Vector3().copy(m.position).addScaledVector(dir, tt) }; }
+      if (!P.enemy && h.type === 'none' && G.air) { const e = G.air.proximity(m.position, 9); if (e) h = { type: 'foe', t: 0, n: { x: 0, y: 1, z: 0 }, p: m.position.clone() }; }
       // never let a fast projectile tunnel through the ground between frames
       const gy = G.world.groundAt(m.position.x + dir.x * step, m.position.z + dir.z * step);
       if (h.type === 'none' && m.position.y + dir.y * step < gy + 0.08) h = { type: 'world', t: step, n: { x: 0, y: 1, z: 0 }, p: new THREE.Vector3().copy(m.position).addScaledVector(dir, step).setY(gy + 0.08) };

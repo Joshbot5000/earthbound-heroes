@@ -24,7 +24,7 @@ export class Bases {
   // the base (if any) in a 4 km world cell: lat/lon-anchored, so it does not move when the local origin does
   // cached per origin: placement checks are called for every generated tree
   site(i, j, camp) { const k = Geo.ox + ',' + Geo.oz + ':' + (camp ? 'c' : 'b') + i + ',' + j; if (!this._sc || this._sco !== Geo.ox + ',' + Geo.oz) { this._sc = new Map(); this._sco = Geo.ox + ',' + Geo.oz; } if (this._sc.has(k)) return this._sc.get(k); const r = this.site0(i, j, camp); this._sc.set(k, r); return r; }
-  reservedAt(x, z) { for (const s of this.sitesNear(x, z, 260)) if (Math.hypot(x - s.x, z - s.z) < (s.camp ? 22 : 110)) return true; return false; }
+  reservedAt(x, z) { for (const s of this.sitesNear(x, z, 800)) { if (Math.hypot(x - s.x, z - s.z) < (s.camp ? 22 : 110)) return true; if (!s.camp && Math.abs(x - s.x) < 22 && z > s.z + 80 && z < s.z + 700) return true; } return false; }
   site0(i, j, camp) {
     const cell = camp ? CAMP : CELL, h = hash2(i, j, camp ? 457 : 991); if (h > (camp ? 0.33 : 0.42)) return null;
     const lat = -(j + 0.2 + hash2(i, j, camp ? 23 : 17) * 0.6) * cell / M, lon = (i + 0.2 + hash2(i, j, camp ? 41 : 31) * 0.6) * cell / (M * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
@@ -78,7 +78,15 @@ export class Bases {
       for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, n = G.ents.addNPC('cop', s.x + Math.cos(a) * 35, s.z + Math.sin(a) * 35, 'soldier'); n.state = 'idle'; n.base = s.key; n.home = { x: n.pos.x, z: n.pos.z }; units.push(n); }
       for (const [x, z, t, ry] of [[40, 30, 'tank', Math.PI], [10, -30, 'army_truck', 0.4], [-15, -35, 'army_truck', 0.4]]) { const c = G.ents.addCar(t, 0x4a5532, false, { x: s.x + x, z: s.z + z, dir: 0 }); c.ai = 'none'; c.yaw = ry; c.occupied = false; c.base = s.key; c.hp = t === 'tank' ? 1400 : 400; c.parked = true; cars.push(c); }
     }
-    return { s, g, solids, units, cars, alerted: false };
+    // the flight line: a strip outside the gate with two fighter jets, a stealth fighter in the hangar, a gunship on the pad
+    const craft = [];
+    if (G.air) { const strip = [], N = 24; for (let i = 0; i <= N; i++) { const zz = H + 6 + i * 25, gh = Geo.height(s.x, s.z + zz) - s.g + 0.08; strip.push(zz, gh); }
+      const sg = new THREE.BufferGeometry(), pos = [], idx = []; for (let i = 0; i <= N; i++) { pos.push(-14, strip[i * 2 + 1], strip[i * 2], 14, strip[i * 2 + 1], strip[i * 2]); if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+      sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setIndex(idx); sg.computeVertexNormals(); const sm = new THREE.Mesh(sg, m.concrete); sm.receiveShadow = true; g.add(sm);
+      const dash = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.8, 7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe8e8e0 }), N); const M4 = new THREE.Matrix4(); for (let i = 0; i < N; i++) { M4.makeTranslation(0, strip[i * 2 + 1] + 0.05, strip[i * 2] + 12); dash.setMatrixAt(i, M4); } g.add(dash);
+      for (const [x, z, k, col] of [[-6, H + 22, 'fighter', 0], [6, H + 40, 'fighter', 1], [40, 34, 'stealth', 0]]) craft.push(G.air.spawn(k, s.x + x, s.z + z, 0, Geo.height(s.x + x, s.z + z), col));
+      craft.push(G.air.spawn('gunship', s.x - 10, s.z + 25, Math.PI / 2, s.g + 0.2)); for (const c of craft) c.base = s.key; }
+    return { s, g, solids, units, cars, craft, alerted: false };
   }
   // a bandit camp: tents round a fire, crates, a pickup, five armed bandits
   buildCamp(s) {
@@ -98,6 +106,7 @@ export class Bases {
   }
   drop(B) {
     G.scene.remove(B.g); freeTree(B.g); G.world.dyn = G.world.dyn.filter(d => d.base !== B.s.key);
+    if (B.craft && G.air) for (const c of B.craft) if (c !== G.player.craft && !c.dead && !c.flown) { G.scene.remove(c.root); freeTree(c.root); c.dead = true; G.air.craft = G.air.craft.filter(q => q !== c); }
     for (const n of B.units) if (!n.dead) { const i = G.ents.npcs.indexOf(n); if (i >= 0) { G.ents.npcs.splice(i, 1); n.remove(); } }
     for (const c of B.cars) { const i = G.ents.cars.indexOf(c); if (i >= 0 && c !== G.player.car) { G.ents.cars.splice(i, 1); c.remove(); } }
   }
@@ -108,7 +117,7 @@ export class Bases {
       for (const [k, B] of this.live) if (!keys.has(k) || Math.hypot(B.s.x - p.x, B.s.z - p.z) > 1500) { this.drop(B); this.live.delete(k); }
       for (const s of near) if (!this.live.has(s.key) && Math.hypot(s.x - p.x, s.z - p.z) < 900) this.live.set(s.key, this.build(s));
       const closest = near.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-      if (closest && closest.key !== this.near && !this.cleared.has(closest.key) && Math.hypot(closest.x - p.x, closest.z - p.z) < 500) { this.near = closest.key; G.ui.toast(closest.camp ? 'Bandit camp nearby' : 'Military base nearby', closest.camp ? 'Armed and hostile' : 'Restricted area: expect armed resistance'); }
+      if (closest && closest.key !== this.near && !this.cleared.has(closest.key) && Math.hypot(closest.x - p.x, closest.z - p.z) < 500) { this.near = closest.key; G.ui.toast(closest.camp ? 'Bandit camp nearby' : 'Military base nearby', closest.camp ? 'Armed and hostile' : 'Restricted area · fighter jets on the flight line'); }
     }
     for (const B of this.live.values()) {
       if (B.camp) { if (Math.random() < dt * 20) G.vfx.emit('fire', _v.set(B.s.x, B.s.g + 0.4, B.s.z), { n: 1, speed: 0.6, life: 0.7, size: 0.9, spread: 0.6 }); if (Math.random() < dt * 4) G.vfx.emit('smoke', _v.set(B.s.x, B.s.g + 1.5, B.s.z), { n: 1, speed: 0.5, life: 3, size: 1.2 }); }
@@ -119,6 +128,8 @@ export class Bases {
       const fl = !B.camp && B.g.children[B.g.children.length - 1]; if (fl) fl.rotation.y = Math.sin(G.time * 1.4) * 0.25;
     }
   }
+  // stealing a jet from the base sets it off
+  alarm(key) { const B = this.live.get(key); if (!B || B.alerted || this.cleared.has(key)) return; B.alerted = true; G.ui.toast('Intruder alert!', 'The base is scrambling'); G.audio.siren && G.audio.siren(true); for (const c of B.cars) if (c.m.tank && !c.dead) { c.ai = 'cop'; c.occupied = true; } }
   // for the radar and local map
   markers(x, z, r) { const out = []; for (const s of this.sitesNear(x, z, r)) out.push({ x: s.x, z: s.z, cleared: this.cleared.has(s.key), camp: s.camp }); return out; }
 }

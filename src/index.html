@@ -49,6 +49,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 #speedo{right:calc(16px + var(--sar));bottom:calc(16px + var(--sab));font:800 34px/1 ui-sans-serif,system-ui;font-variant-numeric:tabular-nums;text-shadow:0 2px 10px #000;display:none}#speedo small{font-size:12px;color:var(--dim);margin-left:4px}
 #prompt{left:50%;bottom:calc(96px + var(--sab));transform:translateX(-50%);padding:7px 14px;font-weight:600;display:none;white-space:nowrap}
 #toasts{left:50%;top:calc(58px + var(--sat));transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;width:min(92vw,420px)}
+.flying #toasts{top:auto;bottom:calc(10px + var(--sab));width:min(70vw,360px)}.flying .toast{padding:4px 10px;opacity:.85}.flying .toast span{font-size:11px}.flying #prompt{display:none!important}.flying #powers,.flying #slots,.flying #wpn,.flying #speedo{display:none!important}
 .toast{padding:8px 14px;text-align:center;animation:tin .25s ease-out}.toast b{display:block}.toast span{color:var(--dim);font-size:12px}@keyframes tin{from{opacity:0;transform:translateY(-8px)}}
 #cross{left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 #xhair{left:50%;top:50%;width:0;height:0;display:none}#xhair i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45);border-radius:1px}
@@ -73,6 +74,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .tbn.dn{background:rgba(255,255,255,.3)}
 #t-jump{right:0;bottom:0;width:86px;height:86px}#t-trav{right:92px;bottom:8px;width:76px;height:76px;border-color:var(--hero);color:var(--hero)}
 #t-atk{right:22px;bottom:96px;width:58px;height:58px}#t-fire{right:96px;bottom:150px;width:78px;height:78px;border-color:#ff6a5a;color:#ff8a7a;display:none}#t-aim{right:184px;bottom:170px;width:48px;height:48px;display:none}#t-wpn{right:4px;bottom:164px;width:50px;height:50px}#t-aim.on{background:rgba(255,255,255,.3)}#t-dodge{right:98px;bottom:92px;width:54px;height:54px}#t-use{right:160px;bottom:66px;width:54px;height:54px;display:none;border-color:#ffd24a;color:#ffd24a}
+#fhud{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none}.flying #fhud{display:block}.flying #cross,.flying #xhair{display:none}
+.tbn.fly{display:none}.flying .tbn.fly{display:grid}.flying #t-wpn,.flying #t-aim,.flying #t-trav,.flying #t-atk{display:none!important}.flying #t-fire{display:grid!important}
+#t-boost{right:180px;bottom:84px;width:62px;height:62px;border-color:#ffa040;color:#ffb060}#t-msl{right:184px;bottom:160px;width:56px;height:56px;border-color:#ff6a5a;color:#ff8a7a}#t-flare{right:4px;bottom:164px;width:52px;height:52px;border-color:#ffe080;color:#ffe9a0}#t-view{right:22px;bottom:96px;width:58px;height:58px}
 .touch #stick,.touch #tb{display:block}.touch #cross{opacity:.5}.touch .pw kbd{display:none}
 .touch #powers{left:auto;right:calc(250px + var(--sar));transform:none;bottom:calc(12px + var(--sab))}.touch .pw{width:54px;height:54px}.touch .pw b{line-height:34px;font-size:21px}
 .touch #bars{bottom:auto;top:calc(66px + var(--sat));width:170px}
@@ -124,12 +128,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
   <div id="speedo">0<small>km/h</small></div>
   <div id="prompt" class="glass"></div>
   <div id="toasts"></div>
-  <div id="cross"></div><div id="xhair"><i></i><i></i><i></i><i></i></div><div id="hitm"></div><div id="scope"></div>
+  <canvas id="fhud"></canvas><div id="cross"></div><div id="xhair"><i></i><i></i><i></i><i></i></div><div id="hitm"></div><div id="scope"></div>
   <div id="wpn" class="glass"><b id="wname">Fists</b><span id="wammo"></span><div class="rl"><i id="wrl"></i></div></div>
   <div id="slots"></div><div id="feed"></div>
   <div id="hurt"></div>
   <div id="stickZone"></div><div id="stick"><i></i></div>
-  <div id="tb"><button class="tbn" id="t-jump">JUMP</button><button class="tbn" id="t-trav">HOLD</button><button class="tbn" id="t-atk">HIT</button><button class="tbn" id="t-dodge">DODGE</button><button class="tbn" id="t-use">CAR</button><button class="tbn" id="t-fire">FIRE</button><button class="tbn" id="t-aim">AIM</button><button class="tbn" id="t-wpn">GUN</button></div>
+  <div id="tb"><button class="tbn" id="t-jump">JUMP</button><button class="tbn" id="t-trav">HOLD</button><button class="tbn" id="t-atk">HIT</button><button class="tbn" id="t-dodge">DODGE</button><button class="tbn" id="t-use">CAR</button><button class="tbn" id="t-fire">FIRE</button><button class="tbn fly" id="t-boost">BOOST</button><button class="tbn fly" id="t-msl">MSL</button><button class="tbn fly" id="t-flare">FLARE</button><button class="tbn fly" id="t-view">VIEW</button><button class="tbn" id="t-aim">AIM</button><button class="tbn" id="t-wpn">GUN</button></div>
 </div>
 <div id="title" class="screen">
   <h1>EARTHBOUND <em>HEROES</em></h1>

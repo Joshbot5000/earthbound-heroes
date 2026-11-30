@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'dn', ArrowDown: 'dn', KeyA: 'lf', ArrowLeft: 'lf', KeyD: 'rt', ArrowRight: 'rt', Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint',
   KeyE: 'traverse', KeyQ: 'p1', KeyR: 'p2', KeyX: 'p3', KeyC: 'dodge', KeyF: 'interact', Enter: 'interact', KeyV: 'melee', KeyT: 'reload' };
 const SLOTKEYS = { Digit0: 0, Backquote: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5 };
-const HELP = [['Move', 'W A S D · left stick'], ['Look', 'Mouse · drag right side'], ['Jump / double jump', 'Space · JUMP'], ['Sprint', 'Shift · push stick fully'],
+const HELP = [['Fly (jets, helicopters)', 'Space / C throttle or climb · Shift BOOST · Q missile · R flares · V cockpit view · F bail out'], ['Move', 'W A S D · left stick'], ['Look', 'Mouse · drag right side'], ['Jump / double jump', 'Space · JUMP'], ['Sprint', 'Shift · push stick fully'],
   ['Swing / traverse (hold)', 'E · HOLD'], ['Change direction mid-swing', 'Steer hard, or tap E again'], ['Swing jump', 'Space while swinging'], ['Web wings (Vesper)', 'Hold Space while falling'],
   ['Fire', 'Left mouse · FIRE'], ['Aim / scope', 'Right mouse · AIM'], ['Choose weapon', '1–5, 0 fists, scroll · GUN'], ['Reload', 'T (automatic when empty)'], ['Melee', 'V · HIT'], ['Arsenal', 'Tab · hold GUN'],
   ['Dodge', 'C · DODGE'], ['Powers', 'Q · R · X'], ['Enter / leave car', 'F · CAR'], ['Wall-run / climb', 'Run or jump into a wall and keep pushing'], ['Switch hero', 'Z · ⇄'], ['World map', 'M · 🌍'], ['Where am I (local map)', 'N · tap the minimap'], ['Pause', 'Esc · Ⅱ']];
@@ -94,7 +94,7 @@ export class UI {
       addEventListener('pointerup', e => stickEnd(e.pointerId), true); addEventListener('pointercancel', e => stickEnd(e.pointerId), true);
     }
     const hold = (el, k) => { el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('dn'); press(k, true); el.setPointerCapture(e.pointerId); }); const up = () => { el.classList.remove('dn'); press(k, false); }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); };
-    hold($('t-jump'), 'jump'); hold($('t-trav'), 'traverse'); hold($('t-atk'), 'melee'); hold($('t-dodge'), 'dodge'); hold($('t-use'), 'interact'); hold($('t-fire'), 'attack');
+    hold($('t-jump'), 'jump'); hold($('t-trav'), 'traverse'); hold($('t-atk'), 'melee'); hold($('t-dodge'), 'dodge'); hold($('t-use'), 'interact'); hold($('t-fire'), 'attack'); hold($('t-boost'), 'sprint'); hold($('t-msl'), 'p1'); hold($('t-flare'), 'p2'); hold($('t-view'), 'melee');
     $('t-aim').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.touchAim = !this.touchAim; $('t-aim').classList.toggle('on', this.touchAim); press('aim', this.touchAim); });
     // GUN: tap to cycle weapons, hold to open the arsenal
     { const b = $('t-wpn'); let t = 0, tm = null; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); t = performance.now(); tm = setTimeout(() => { tm = null; this.openArsenal(); }, 550); });
@@ -171,11 +171,12 @@ export class UI {
     if (G.events) $('cash').textContent = '$' + Math.round(G.events.cash).toLocaleString();
     $('hp').firstChild.style.width = clamp(p.hp, 0, 100) + '%'; $('en').firstChild.style.width = p.energy + '%';
     p.hero.powers.forEach((d, i) => { const c = G.powers.cd[i]; this.pw[i].lastChild.style.height = (c > 0 ? c / d.cd * 100 : p.energy < d.cost ? 100 : 0) + '%'; });
+    if (p.mode === 'air') this.flightHud();
     if (this.tAcc < 0.2) return; this.tAcc = 0;
     const st = $('stars'); for (let i = 0; i < 6; i++) st.children[i].className = i < w.level ? (i === 5 ? 'on six' : 'on') : ''; st.className = w.state === 'search' ? 'search' : ''; st.style.display = w.level ? 'flex' : 'none';
-    const air = p.mode === 'air', car = p.mode === 'car'; $('speedo').style.display = car || air ? 'block' : 'none'; if (car) $('speedo').firstChild.textContent = Math.round(Math.abs(p.car.vf) * 3.6); else if (air && p.craft) $('speedo').firstChild.textContent = Math.round(p.craft.speed * 3.6) + ' · ' + Math.round(p.craft.pos.y - G.world.groundAt(p.craft.pos.x, p.craft.pos.z)) + 'm';
+    const air = p.mode === 'air', car = p.mode === 'car'; document.body.classList.toggle('flying', air && !!p.craft); $('speedo').style.display = car || air ? 'block' : 'none'; if (car) $('speedo').firstChild.textContent = Math.round(Math.abs(p.car.vf) * 3.6); else if (air && p.craft) $('speedo').firstChild.textContent = Math.round(p.craft.speed * 3.6) + ' · ' + Math.round(p.craft.pos.y - G.world.groundAt(p.craft.pos.x, p.craft.pos.z)) + 'm';
     const plane = p.mode === 'foot' && G.air && G.air.nearest(p.pos, 9), near = !car && !air && (plane || p.nearestCar()), pr = $('prompt'); $('t-use').style.display = (near || car || air) ? 'grid' : 'none'; $('t-use').textContent = car || air ? 'EXIT' : plane ? 'FLY' : 'CAR';
-    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out' : car ? 'F · Leave car    E · Leap out' : plane ? 'F · Steal aircraft' : 'F · Drive';
+    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out    V · Cockpit view    Shift · Boost' + (p.craft && p.craft.T.cannon ? '    Q · Missile    R · Flares' : '') : car ? 'F · Leave car    E · Leap out' : plane ? 'F · Steal aircraft' : 'F · Drive';
     const lat = Geo.toLat(p.pos.z), lon = Geo.toLon(p.pos.x), nc = Geo.nearestCity(lat, lon), c = nc.city, sea = Geo.land(lat, lon) < 0.5;
     const inCity = c && nc.km < Geo.cityRadiusKm(c[3]);
     const real = City.inside(p.pos.x, p.pos.z), street = real ? City.roadName(p.pos.x, p.pos.z) : '', lm = Landmarks.nearest(p.pos.x, p.pos.z, 160);
@@ -184,6 +185,30 @@ export class UI {
     $('meta').textContent = `${G.sky.localTime(lon)} local · ${wx.label} ${wx.temp}°C${G.sky.w.live ? '' : ' (est.)'} · ${Math.abs(lat).toFixed(3)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(3)}°${lon >= 0 ? 'E' : 'W'}`;
     { const g = $('gps'), n = G.nav; if (n && n.target) { g.style.display = 'block'; const d = n.distance(); g.textContent = `▲ ${n.target.name} · ${d > 950 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 10) * 10 + ' m'}`; } else g.style.display = 'none'; }
     this.radar();
+  }
+  // flight HUD: gunsight where the nose points, a horizon bar, speed/altitude tapes, boost and hull bars, missile lock box, warnings
+  flightHud() {
+    const p = G.player, c = p.craft, cv = $('fhud'); if (!c || p.mode !== 'air') return;
+    const d = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; if (cv.width !== (W * d | 0)) { cv.width = W * d | 0; cv.height = H * d | 0; }
+    const x = cv.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, W, H); const cam = G.camera, green = 'rgba(120,255,160,0.9)';
+    const proj = v => { const q = v.clone().project(cam); return q.z < 1 ? [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H] : null; };
+    const f = G.air.forward(c, new THREE.Vector3()), aimP = proj(c.pos.clone().addScaledVector(f, 400));
+    x.strokeStyle = green; x.fillStyle = green; x.lineWidth = 2; x.font = '700 13px system-ui'; x.textAlign = 'center';
+    if (aimP) { const [a, b] = aimP; x.beginPath(); x.arc(a, b, 16, 0, 7); x.moveTo(a - 28, b); x.lineTo(a - 18, b); x.moveTo(a + 18, b); x.lineTo(a + 28, b); x.moveTo(a, b - 28); x.lineTo(a, b - 18); x.stroke(); x.beginPath(); x.arc(a, b, 2, 0, 7); x.fill(); }
+    if (p.cockpit && !c.T.heli) { // artificial horizon
+      x.save(); x.translate(W / 2, H / 2); x.rotate(c.roll); const py = c.pitch * H * 0.6; x.beginPath(); x.moveTo(-W * 0.22, py); x.lineTo(-60, py); x.moveTo(60, py); x.lineTo(W * 0.22, py); x.stroke();
+      for (const k of [-2, -1, 1, 2]) { const yy = py + k * H * 0.6 * 0.17; x.globalAlpha = 0.6; x.beginPath(); x.moveTo(-70, yy); x.lineTo(-35, yy); x.moveTo(35, yy); x.lineTo(70, yy); x.stroke(); x.fillText((-k * 10) + '', -86, yy + 4); } x.restore(); x.globalAlpha = 1; }
+    const agl = Math.round(c.pos.y - G.world.groundAt(c.pos.x, c.pos.z)), bx = W / 2;
+    x.font = '700 15px system-ui'; x.textAlign = 'right'; x.fillText(Math.round(c.speed * 3.6) + ' km/h', bx - 150, H * 0.62); x.textAlign = 'left'; x.fillText(agl + ' m', bx + 150, H * 0.62);
+    if (!c.T.heli) { x.textAlign = 'right'; x.font = '600 12px system-ui'; x.fillText('THR ' + Math.round(c.thr * 100) + '%', bx - 150, H * 0.62 + 18); }
+    // boost and hull bars
+    const bar = (yy, k, col, label) => { x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(bx - 90, yy, 180, 7); x.fillStyle = col; x.fillRect(bx - 90, yy, 180 * clamp(k, 0, 1), 7); x.font = '700 10px system-ui'; x.textAlign = 'right'; x.fillText(label, bx - 96, yy + 7); };
+    bar(H * 0.62 + 30, c.fuel, c.boosting ? '#ffb040' : 'rgba(255,170,60,.85)', 'BOOST'); bar(H * 0.62 + 44, c.hp / c.T.hp, c.hp < c.T.hp * 0.3 ? '#ff4040' : green, 'HULL');
+    // missile lock box on the target, and arrows to every enemy aircraft
+    for (const e of G.air.foes) { if (e.dead) continue; const s = proj(e.pos), dist = Math.round(e.pos.distanceTo(c.pos)); if (s && s[0] > 0 && s[0] < W && s[1] > 0 && s[1] < H) { x.strokeStyle = e === c.lock ? '#ff4040' : 'rgba(255,90,90,.85)'; x.lineWidth = e === c.lock ? 3 : 1.5; const r = e === c.lock ? 22 : 14; x.strokeRect(s[0] - r, s[1] - r, r * 2, r * 2); x.fillStyle = x.strokeStyle; x.font = '700 11px system-ui'; x.textAlign = 'center'; x.fillText(dist + ' m', s[0], s[1] + r + 13); if (e === c.lock) x.fillText('LOCK', s[0], s[1] - r - 5); }
+      else { const v = e.pos.clone().applyMatrix4(cam.matrixWorldInverse), ang = Math.atan2(-v.y, v.x), rr = Math.min(W, H) * 0.42; x.save(); x.translate(W / 2 + Math.cos(ang) * rr, H / 2 + Math.sin(ang) * rr); x.rotate(ang); x.fillStyle = '#ff5050'; x.beginPath(); x.moveTo(14, 0); x.lineTo(-6, -9); x.lineTo(-6, 9); x.fill(); x.restore(); } }
+    if (G.air.warnT > 0 && (G.realTime || G.time) % 0.4 < 0.25) { x.fillStyle = '#ff3030'; x.font = '900 22px system-ui'; x.textAlign = 'center'; x.fillText('MISSILE', W / 2, H * 0.24); }
+    if (c.T.cannon) { x.fillStyle = 'rgba(255,255,255,.7)'; x.font = '600 11px system-ui'; x.textAlign = 'center'; x.fillText((c.flareT > 0 ? 'FLARES ' + Math.ceil(c.flareT) + 's' : 'FLARES READY') + (c.lock ? '  ·  MISSILE LOCKED' : ''), W / 2, H * 0.62 + 70); }
   }
   radar() { const p = G.player; this.paint(this.mini, 264, 264, p.pos.x, p.pos.z, 264 / 340, true); }
   // draws the area around (cx, cz) at k pixels per metre: water, parks, streets, buildings, people, the player.

@@ -98,7 +98,7 @@ export class Car {
   explode() {
     if (this.dead) return; this.dead = true; this.hp = 0; this.ai = 'none'; this.deadT = 0; this.m.paint.color.set(0x111111); this.m.paint.clearcoat = 0; this.m.paint.roughness = 1;
     G.fx.explosion(_c.copy(this.pos).setY(this.pos.y + 1), 1.2); this.vy = 9; this.grounded = false; this.launch = (Math.random() - 0.5) * 6;
-    G.ents.blast(this.pos, 9, 70, 12, this); if (G.player.car === this) { G.player.exitCar(true); G.player.damage(45, this.pos); }
+    G.ents.blast(this.pos, 9, 70, 12, this); if (G.player.car === this) { G.player.exitCar(true); G.player.iframes = 1.2; G.ui.toast('Vehicle destroyed', 'You were thrown clear'); }
   }
   // lane-following traffic
   traffic(dt) {
@@ -409,15 +409,21 @@ export class Ents {
     if (this.spawnT <= 0) {
       this.spawnT = 0.25;
       const traffic = this.cars.filter(c => c.ai === 'traffic' || c.ai === 'road').length, peds = this.npcs.filter(n => n.kind === 'ped').length;
-      if (urban && traffic < this.q.cars * (real ? 1.4 : 1)) { const s = real ? this.cityRoadSpot(60, 180) : this.roadSpot(70, 190); if (s) this.addCar(this.carType(), PAINT[Math.random() * PAINT.length | 0], false, s); }
-      if (urban && peds < this.q.peds * (real ? 1.5 : 1)) { const s = real ? this.cityWalkSpot(30, 110) : this.walkSpot(35, 120); if (s) { const n = this.addNPC('ped', s.x, s.z); if (s.e !== undefined) n.path = { e: s.e, dir: s.dir, s: s.s, side: s.side }; } }
+      if (urban && traffic < this.q.cars * (real ? 2.0 : 1.4)) { const s = real ? this.cityRoadSpot(60, 180) : this.roadSpot(70, 190); if (s) this.addCar(this.carType(), PAINT[Math.random() * PAINT.length | 0], false, s); }
+      const pedCap = this.q.peds * (real ? 3.2 : 2.2);
+      // crowds: people come in ones, twos and threes, walking the pavements together
+      if (urban && peds < pedCap) for (let k = peds < pedCap * 0.6 ? 2 : 1; k > 0; k--) { const s = real ? this.cityWalkSpot(25, 110) : this.walkSpot(30, 120); if (!s) break; const grp = Math.random() < 0.35 ? 2 + (Math.random() < 0.3 ? 1 : 0) : 1;
+        for (let j = 0; j < grp; j++) { const n = this.addNPC('ped', s.x + j * 0.8, s.z + j * 0.5); if (s.e !== undefined) n.path = { e: s.e, dir: s.dir, s: s.s - j * 1.2, side: s.side }; } }
       for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i], d = Math.hypot(c.pos.x - pl.x, c.pos.z - pl.z); if (c.base && d < 1600 && !(c.dead && c.deadT > 25)) continue; if (c !== G.player.car && (d > (real ? 230 : 260) || (c.dead && c.deadT > 25) || (c.ai === 'none' && !c.touched && d > 140))) { c.remove(); this.cars.splice(i, 1); } }
       for (let i = this.npcs.length - 1; i >= 0; i--) { const n = this.npcs[i], d = Math.hypot(n.pos.x - pl.x, n.pos.z - pl.z); if ((n.base && d < 1600 || n.event && d < 400) && !(n.dead && n.deadT > 30)) continue; if (d > (n.kind === 'thug' ? 260 : 190) || (n.dead && n.deadT > 9) || (n.kind === 'cop' && G.wanted.level === 0 && d > 70)) { n.remove(); this.npcs.splice(i, 1); } }
       for (let i = this.gangs.length - 1; i >= 0; i--) { const g = this.gangs[i], alive = g.members.filter(m => !m.dead && this.npcs.includes(m)); if (!alive.length) { if (g.members.some(m => m.dead)) { G.onGangCleared(); G.events && G.events.pay(1500, 'Crew cleared'); } this.gangs.splice(i, 1); } else { g.x = alive[0].pos.x; g.z = alive[0].pos.z; } }
     }
-    this.gangT -= dt; if (this.gangT <= 0 && urban) { this.gangT = 22 + Math.random() * 20; if (this.gangs.length < 2 && G.wanted.level < 4) this.spawnGang(); }
+    this.gangT -= dt; if (this.gangT <= 0 && urban) { this.gangT = 14 + Math.random() * 14; if (this.gangs.length < 3 && G.wanted.level < 4) this.spawnGang(); }
     for (const c of this.cars) c.update(dt);
     for (const n of this.npcs) n.update(dt);
+    // level of detail: far-off people are not drawn, and only those close by cast shadows (keeps busy streets fast)
+    this.lodT = (this.lodT || 0) - dt; if (this.lodT <= 0) { this.lodT = 0.3; const cp = G.camera.position;
+      for (const n of this.npcs) { const d2 = n.pos.distanceToSquared(cp), r = n.rig.root; r.visible = d2 < 150 * 150 || !!n.base; const sh = d2 < 45 * 45; if (n.lodSh !== sh) { n.lodSh = sh; r.traverse(o => { if (o.isMesh && o !== n.rig.shadow) o.castShadow = sh; }); } } }
     // car against car, and cars against people
     const cs = this.cars;
     for (let i = 0; i < cs.length; i++) {
@@ -502,6 +508,8 @@ export class Wanted {
       if (!pl.invisible) {
         const fov = (px, pz, yaw, dist, near) => { if (dist < near) return true; const dx = pl.pos.x - px, dz = pl.pos.z - pz; return (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / (Math.hypot(dx, dz) || 1) > 0.25; };
         const hidden = pl.mode === 'foot' && pl.swims;
+        // enemy fighters on your tail keep the chase alive in the air
+        if (pl.mode === 'air' && G.air && G.air.foes.some(e => !e.dead && !e.leave && e.pos.distanceTo(pl.pos) < 3000)) seen = true;
         for (const n of E.npcs) { if (n.kind !== 'cop' || n.dead) continue; const d = n.pos.distanceTo(pl.pos); n.canSee = !hidden && d < 75 && n.frozen <= 0 && (n.canSee || fov(n.pos.x, n.pos.z, n.yaw, d, 14)) && G.world.los(_a.copy(n.pos).setY(n.pos.y + 1.6), eye); seen = seen || n.canSee; }
         for (const c of E.cars) if (c.ai === 'cop' && c.emp <= 0) { const d = c.pos.distanceTo(pl.pos); if (!hidden && d < (this.seen ? 110 : 80) && fov(c.pos.x, c.pos.z, c.yaw, d, 18) && G.world.los(_a.copy(c.pos).setY(c.pos.y + 1.4), eye)) seen = true; }
         if (this.heli && !this.heli.down) { const h = this.heli, hd = Math.hypot(h.pos.x - pl.pos.x, h.pos.z - pl.pos.z); if (hd < (G.sky.night > 0.5 ? 45 : 70) + (this.seen ? 40 : 0) && G.world.los(h.pos, eye)) seen = true; }

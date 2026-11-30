@@ -151,6 +151,7 @@ export function thugLook(heavy) {
 
 // s: { speed, air, swing, wall, punch (0..1), punchSide, down, sit, fly, slide, aim, flail, vy }
 export function animateRig(r, s, dt) {
+  r.cph = (r.cph || 0) + (s.climb ? dt * (3 + Math.max(0, s.vy || 0) * 0.55) : 0);
   const sp = s.speed || 0, run = clamp(sp / 9, 0, 1.25); r.phase += dt * (4 + sp * 1.25) * (sp > 0.3 ? 1 : 0);
   const ph = r.phase, sn = Math.sin(ph), cs = Math.cos(ph), idle = sp < 0.3 ? Math.sin(r.phase * 0.5 + performance.now() * 0.0015) : 0;
   let T = { bodyX: run * 0.22, bodyY: 0.94 - Math.abs(cs) * 0.035 * run + idle * 0.004, bodyZ: 0, chestX: -idle * 0.02, chestY: sn * 0.14 * run,
@@ -176,7 +177,14 @@ export function animateRig(r, s, dt) {
   if (s.land) { const l = s.land; Object.assign(T, { bodyY: 0.94 - 0.42 * l, bodyX: 0.65 * l, lLx: -1.25 * l, sL: 2.1 * l, lRx: 0.55 * l, sR: 1.7 * l, aRx: -0.35, fR: -0.15, aRz: -0.25, aLx: 0.5 * l, aLz: 1.1 * l, fL: -0.4, headX: -0.25 * l }); }
   if (s.fly) Object.assign(T, { bodyX: 1.25, aLx: 0.5, aRx: 0.5, aLz: 0.35, aRz: -0.35, fL: -0.1, fR: -0.1, lLx: 0.12, lRx: -0.08, sL: 0.15, sR: 0.25, headX: -0.9 });
   if (s.slide) Object.assign(T, { bodyX: 0.35, bodyY: 0.8, aLx: -0.9, aRx: 0.7, aLz: 1.0, aRz: -0.9, fL: -0.3, fR: -0.3, lLx: 0.75, lRx: -0.55, sL: 0.9, sR: 0.75, chestY: 0.5 });
-  if (s.wall) Object.assign(T, { bodyX: 0.5, bodyZ: s.wall * 0.3 });
+  if (s.wall) Object.assign(T, { bodyZ: s.wall * 0.35, bodyX: 0.25 });
+  // climbing: hand over hand, knees driving up the wall in turn, body pressed flat to the face
+  if (s.climb) { const c = Math.sin(r.cph), c2 = Math.cos(r.cph), up = (a) => Math.max(0, a);
+    Object.assign(T, { bodyX: -0.12, bodyY: 0.94 + c2 * 0.05, bodyZ: c * 0.06, chestY: c * 0.18, headX: -0.35, rootX: 0,
+      aLx: -2.55 + up(c) * 0.9, aLz: 0.45, fL: -0.35 - up(c) * 1.3, aRx: -2.55 + up(-c) * 0.9, aRz: -0.45, fR: -0.35 - up(-c) * 1.3,
+      lLx: -0.35 - up(-c) * 1.05, sL: 0.5 + up(-c) * 1.4, lRx: -0.35 - up(c) * 1.05, sR: 0.5 + up(c) * 1.4 }); }
+  if (s.chute) Object.assign(T, { bodyX: 0.05, aLx: -2.75, aRx: -2.75, aLz: 0.4, aRz: -0.4, fL: -0.5, fR: -0.5, lLx: 0.15 + Math.sin(performance.now() * 0.002) * 0.1, lRx: -0.1, sL: 0.35, sR: 0.25, headX: 0.15 });
+  if (s.mantle) { const m = s.mantle; Object.assign(T, { bodyX: 0.9 * m, aLx: -1.2 + m * 0.4, aRx: -1.2 + m * 0.4, aLz: 0.5, aRz: -0.5, fL: -1.4 * m, fR: -1.4 * m, lLx: -1.5 * m, sL: 2.0 * m, lRx: -0.2, sR: 0.6, headX: -0.3 }); }
   if (s.sit) Object.assign(T, { bodyX: -0.1, bodyY: 0.55, aLx: -1.1, aRx: -1.1, fL: -0.5, fR: -0.5, lLx: -1.4, lRx: -1.4, sL: 1.3, sR: 1.3, aLz: 0.1, aRz: -0.1 });
   if (s.aim) { const pt = clamp(s.aimPitch || 0, -1, 1) * 0.9;
     Object.assign(T, { aRx: -1.5 + pt, fR: -0.05, aRz: 0, chestY: -0.25 });

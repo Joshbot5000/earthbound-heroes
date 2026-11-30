@@ -94,7 +94,7 @@ async function boot() {
     if (G.nav) G.nav.clear();
     if (G.events) G.events.list.length = 0;
     if (G.fauna) G.fauna.clear();
-    if (G.air) { if (G.player && G.player.craft) G.player.exitCraft(true); for (const B of G.air.live.values()) G.air.drop(B); G.air.live.clear(); G.air.clearPads(); }
+    if (G.air) { if (G.player && G.player.craft) G.player.exitCraft(true); for (const B of G.air.live.values()) G.air.drop(B); G.air.live.clear(); G.air.clearPads(); G.air.clearFoes(); }
     const p = Geo.setOrigin(lat, lon, city ? zone : null); City.attach(city); G.world.setCity(city);
     G.world.loadAll(p.x, p.z);
     // land on the ground or a roof, never inside a building
