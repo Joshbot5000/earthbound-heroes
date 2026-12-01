@@ -14,6 +14,8 @@ export const ZONES = [
   { key: 'tokyo', name: 'Tokyo', bbox: [139.700, 35.645, 139.815, 35.715], region: 'japan' },
   { key: 'dubai', name: 'Dubai', bbox: [55.240, 25.170, 55.320, 25.235], region: 'gulf' },
   { key: 'sydney', name: 'Sydney', bbox: [151.185, -33.890, 151.240, -33.840], region: 'australia' },
+  { key: 'rome', name: 'Rome', bbox: [12.445, 41.870, 12.515, 41.915], region: 'italy' },
+  { key: 'berlin', name: 'Berlin', bbox: [13.350, 52.495, 13.445, 52.535], region: 'germany' },
 ];
 for (const z of ZONES) { z.lat0 = (z.bbox[1] + z.bbox[3]) / 2; z.lon0 = (z.bbox[0] + z.bbox[2]) / 2; }
 export const ROAD_W = [0, 15, 13, 11.5, 10, 8.5, 7, 6, 4.5, 0, 6, 2.6, 2.6];   // by class

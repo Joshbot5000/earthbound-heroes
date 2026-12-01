@@ -16,6 +16,7 @@ export const SPEC = {
   5: { r: 1.3, h: 2.6, m: 320, br: 7, box: [3.2, 2.6, 1.4], name: 'busstop' }, 6: { r: 0.13, h: 4.2, m: 110, br: 5.5, name: 'signal' },
   7: { r: 0.2, h: 0.8, m: 140, br: 15, name: 'hydrant' }, 8: { r: 0.3, h: 1.0, m: 25, br: 1.2, name: 'bin' },
   9: { r: 0.55, h: 2.5, m: 750, br: 9.5, box: [1.0, 2.5, 1.0], name: 'phone' }, 20: { r: 0.3, h: 9, m: 900, br: 9, name: 'tree' },
+  11: { r: 0.9, h: 2.7, m: 25, br: 1.2, name: 'cafe' }, 12: { r: 0.62, h: 3.7, m: 400, br: 12, name: 'column' }, 13: { r: 0.5, h: 1.2, m: 110, br: 3, name: 'scooter' },
 };
 const TREE_SPECIES = ['plane', 'broadleaf', 'conifer', 'palm', 'rain'];
 
@@ -87,6 +88,17 @@ function buildTypes(regKey) {
   T[9] = merge([[at(boxg(1.0, 2.25, 1.0), 0, 1.125, 0), 0xc4141a], [at(boxg(1.08, 0.2, 1.08), 0, 2.32, 0), 0xc4141a], [at(new THREE.CylinderGeometry(0.55, 0.55, 1.08, 20, 1, false, 0, Math.PI), 0, 2.42, 0, 0, 0, Math.PI / 2), 0xc4141a],
     ...[[0, 0.505], [0, -0.505], [0.505, 0], [-0.505, 0]].map(([x, z]) => [at(boxg(x ? 0.02 : 0.7, 1.4, z ? 0.02 : 0.7), x, 1.25, z), 0x283038]), ...[[0, 0.55], [0, -0.55], [0.55, 0], [-0.55, 0]].map(([x, z]) => [at(boxg(x ? 0.02 : 0.6, 0.14, z ? 0.02 : 0.6), x, 2.18, z), 0xf0f0e8])]);
   glow[9] = [at(boxg(0.92, 0.12, 0.92), 0, 2.18, 0)];
+  // café table: round top, two bistro chairs, a parasol in the café's colour
+  const awn = regKey === 'italy' ? 0xf0ece0 : 0xb01e2a;
+  T[11] = merge([[at(cyl(0.38, 0.38, 0.04, 18), 0, 0.74, 0), 0xd8d8d0], [at(cyl(0.03, 0.03, 0.72), 0, 0.37, 0), 0x2a2c2e], [at(cyl(0.22, 0.22, 0.03, 12), 0, 0.015, 0), 0x2a2c2e],
+    ...[-0.62, 0.62].flatMap(x => [[at(boxg(0.42, 0.04, 0.42), x, 0.46, 0), 0x7a5a3a], [at(boxg(0.42, 0.45, 0.04), x + Math.sign(x) * 0.2, 0.7, 0, 0, Math.PI / 2), 0x7a5a3a], ...[-0.17, 0.17].map(z => [at(cyl(0.015, 0.015, 0.45), x, 0.22, z), 0x2a2c2e])]),
+    [at(cyl(0.025, 0.025, 2.4), 0, 1.2, 0), 0xd8d8d0], [at(new THREE.ConeGeometry(1.4, 0.55, 8), 0, 2.45, 0), awn]]);
+  // advertising column (colonne Morris / Litfaßsäule): dark green drum, posters, domed cap
+  T[12] = merge([[at(cyl(0.62, 0.62, 0.3, 20), 0, 0.15, 0), 0x1e3a2a], ...[0xe83a2a, 0xf2c418, 0x2a6ae8, 0xf4f0e6, 0x18a058, 0xe85aa0].map((c, i) => [at(new THREE.CylinderGeometry(0.58, 0.58, 2.2, 4, 1, false, i * Math.PI / 3, Math.PI / 3 - 0.04), 0, 1.5, 0), c]), [at(cyl(0.57, 0.57, 2.6, 20), 0, 1.6, 0), 0x1e3a2a], [at(cyl(0.66, 0.66, 0.16, 20), 0, 2.98, 0), 0x1e3a2a], [at(new THREE.SphereGeometry(0.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1), 0, 3.05, 0), 0x1e3a2a], [at(cyl(0.05, 0.05, 0.4), 0, 3.6, 0), 0x1e3a2a]]);
+  // Vespa-style scooter
+  const vc = [0x9ad0c8, 0xd82a2a, 0xf2ece0, 0x2a2c30][regKey.length % 4];
+  T[13] = merge([[at(boxg(0.36, 0.42, 1.0), 0, 0.5, -0.15), vc], [at(boxg(0.4, 0.12, 0.6), 0, 0.78, -0.3), 0x2a2420], [at(boxg(0.32, 0.7, 0.12), 0, 0.62, 0.45, -0.25), vc], [at(cyl(0.04, 0.04, 0.5), 0, 1.0, 0.5), 0x2a2c2e], [at(boxg(0.6, 0.04, 0.04), 0, 1.22, 0.52), 0x2a2c2e],
+    ...[-0.55, 0.55].map(z => [at(cyl(0.2, 0.2, 0.1, 14).rotateZ(Math.PI / 2), 0, 0.2, z), 0x18191a])]);
   return { T, glow };
 }
 function buildTrees() {
@@ -140,6 +152,13 @@ export class Props {
       if (p.rot === undefined) p.rot = (p.r || 0) * 6.283;
       if (p.y < 0.2 && p.t !== 20) p.alive = false;
     }
+    // café terraces in Paris and Rome: tables lined up along the pavement by some benches and lamps
+    const mk = (t, x, z, rot, src) => ch.props.push({ t, x, z, rot, r: src.r, alive: true, y: src.y, chunk: ch, rad: SPEC[t].r, br: SPEC[t].br, m: SPEC[t].m, h: SPEC[t].h });
+    if (ch.regKey === 'france' || ch.regKey === 'italy') for (const p of ch.props.slice()) if ((p.t === 2 && p.r < 0.5) || (p.t === 1 && p.r < 0.12)) { const ax = Math.cos(p.rot), az = Math.sin(p.rot), nx = -az, nz = ax; for (let k = 0; k < 4; k++) mk(11, p.x + ax * (2.2 + k * 1.9) + nx * 1.3, p.z + az * (2.2 + k * 1.9) + nz * 1.3, p.rot, p); }
+    // advertising columns in Paris and Berlin
+    if (ch.regKey === 'france' || ch.regKey === 'germany') for (const p of ch.props.slice()) if (p.t === 1 && p.r > 0.93) mk(12, p.x + Math.cos(p.rot) * 2.4, p.z + Math.sin(p.rot) * 2.4, p.rot, p);
+    // rows of parked scooters in Rome
+    if (ch.regKey === 'italy') for (const p of ch.props.slice()) if (p.t === 1 && p.r > 0.75 && p.r < 0.9) { const ax = Math.cos(p.rot), az = Math.sin(p.rot); for (let k = 0; k < 3; k++) mk(13, p.x + ax * (1.5 + k * 0.8), p.z + az * (1.5 + k * 0.8), p.rot + Math.PI / 2, p); }
     // London: K6 phone boxes beside some pillar boxes
     if (ch.regKey === 'uk') for (const p of ch.props.slice()) if (p.t === 4 && p.r < 0.35) ch.props.push({ t: 9, x: p.x + Math.cos(p.rot) * 1.6, z: p.z + Math.sin(p.rot) * 1.6, rot: p.rot, r: p.r, alive: true, y: p.y, chunk: ch, rad: SPEC[9].r, br: SPEC[9].br, m: SPEC[9].m, h: SPEC[9].h });
     this.chunks.add(ch); this.dirty = true;

@@ -1,0 +1,14 @@
+newyork 8.0 x 11.1 km
+  idx_building.json: 7 row groups -> 67625 rows
+  idx_part.json: 2 row groups -> 15366 rows
+  removed 1833 duplicate shapes
+  buildings 77131 (911 heights estimated)
+  idx_segment.json: 13 row groups -> 46870 rows
+  road edges 118256, nodes 74513
+  idx_land.json: 10 row groups -> 23653 rows
+  idx_water.json: 4 row groups -> 580 rows
+  idx_landuse.json: 4 row groups -> 12003 rows
+  mask 2003 2783 coastal water 26% green 9% 153 KB
+  idx_infra.json: 11 row groups -> 85994 rows
+  props {6: 3914, 5: 1761, 1: 6958, 2: 8810, 7: 1575, 4: 499, 3: 1087, 8: 2725, 10: 42, 20: 23601}
+  wrote newyork.bin.gz 3.67 MB (raw 6.44 MB)

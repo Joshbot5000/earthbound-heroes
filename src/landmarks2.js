@@ -294,5 +294,87 @@ export function moreLandmarks(L) {
   add('Golden Temple (Amritsar)', 31.61998, 74.87648, () => { const b = new B(), g = MAT().gold; b.box(150, 0.3, 150, C(0x3a6a8a, 0.05, 0.2), 0, 0.15, 0, false); b.box(20, 10, 20, g, 0, 0, 0); b.box(16, 8, 16, g, 0, 10, 0); b.sphere(7, g, 0, 18, 0, 1.2, true); b.cone(1, 5, g, 0, 26, 0, 8, 0); for (const [x, z] of [[-8, -8], [8, -8], [8, 8], [-8, 8]]) { b.cyl(1.4, 1.4, 4, g, x, 18, z, 8, false); b.sphere(1.4, g, x, 22, z, 1.4, true); } b.box(6, 2, 70, C(0xf0ece4, 0.7), 0, 0, -45, false); fortWalls(b, [[-85, -85], [85, -85], [85, 85], [-85, 85]], 12, 6, C(0xf2eee6, 0.7)); return b; }, { hide: 100 });
   add('Sheikh Zayed Grand Mosque', 24.41284, 54.47500, () => { const b = mosque({ size: 160, mat: C(0xf6f4f0, 0.5), domeMat: C(0xf6f4f0, 0.4), small: true, minarets: [[-100, -130], [100, -130], [100, 130], [-100, 130]], minH: 107, capH: 9, capMat: MAT().gold, balc: [0.55, 0.8], court: true }); return b; }, { hide: 180 });
 
+  // ---------- batch 5: the five home cities in more depth ----------
+  const GRID = -0.506;   // Manhattan's street grid runs 29° east of north
+  // Berlin
+  add('Fernsehturm (Berlin TV Tower)', 52.52082, 13.40940, () => { const b = tvTower({ base: 9, top: 4.6, shaft: 250, mat: C(0xd8d8d2, 0.75), pods: [[207, 16, 0, C(0x9aa2aa, 0.25, 0.8)]], ant: 118 });
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; b.box(1.6, 1.0, 0.2, C(0x2a3036, 0.1, 0.6), Math.sin(a) * 15.6, 206, Math.cos(a) * 15.6, false, a); }
+    b.cyl(17, 17, 2.4, C(0xc02020, 0.5), 0, 222, 0, 32, false); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; b.box(26, 9, 12, C(0xe8e6e0, 0.7), Math.cos(a) * 22, 0, Math.sin(a) * 22, false, -a); } return b; }, { hide: 30 });
+  add('Reichstag', 52.51862, 13.37618, () => { const b = new B(), s = C(0xc8b490, 0.9), g = glass(); b.box(137, 26, 97, s, 0, 0, 0);
+    for (const [x, z] of [[-62, -42], [62, -42], [-62, 42], [62, 42]]) { b.box(22, 38, 22, s, x, 0, z); b.box(23, 1.2, 23, C(0xb0a080, 0.9), x, 38, z, false); }
+    for (let i = 0; i < 6; i++) column(b, 1.3, 20, s, -70, 3, -14 + i * 5.6); b.box(6, 4, 34, s, -70, 23, 0, false); pediment(b, 34, 7, 6, s, -70, 27, 0, Math.PI / 2); b.box(10, 3, 40, s, -66, 0, 0, false);
+    b.sphere(20, g, 0, 26, 0, 1.18, true); for (let i = 0; i < 12; i++) { const t = new THREE.TorusGeometry(20.1, 0.28, 4, 28, Math.PI); t.scale(1, 1.18, 1); t.rotateY(i / 12 * Math.PI); b.mesh(t, C(0xd8dce0, 0.3, 0.8), 0, 26, 0); } for (let k = 1; k < 5; k++) { const y = k / 5, rr = 20.1 * Math.sqrt(1 - y * y); b.mesh(new THREE.TorusGeometry(rr, 0.22, 4, 40).rotateX(Math.PI / 2), C(0xd8dce0, 0.3, 0.8), 0, 26 + y * 20 * 1.18, 0); } b.cyl(20.5, 20.5, 1.2, C(0x8a9098, 0.3, 0.8), 0, 26, 0, 32, false); b.cone(3, 14, glass(), 0, 26, 0, 16, 0);
+    for (let k = 0; k < 2; k++) { const pts = []; for (let i = 0; i <= 60; i++) { const t = i / 60, a = t * Math.PI * 4 + k * Math.PI, r = 18 - t * 12; pts.push(new THREE.Vector3(Math.cos(a) * r, 27 + t * 20, Math.sin(a) * r)); } b.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.5, 4), C(0xd8dce0, 0.3, 0.7)); }
+    for (const x of [-30, 30]) { b.cyl(0.15, 0.15, 14, white(), x, 26, -48, 6, false); b.box(5, 3, 0.1, C(0x1a1a1a, 0.6), x + 2.6, 36, -48, false); b.box(5, 1, 0.12, C(0xd01818, 0.6), x + 2.6, 35, -48, false); b.box(5, 1, 0.14, C(0xf2c418, 0.6), x + 2.6, 34, -48, false); }
+    b.solids.push([0, 0, 40, 40, 26, 50, 0]); return b; }, { hide: 80 });
+  add('Berlin Cathedral', 52.51911, 13.40110, () => { const b = new B(), s = C(0xb8a888, 0.92), cu = C(0x5a8a74, 0.55, 0.35); b.box(114, 30, 73, s, 0, 0, 0);
+    domeAt(b, 0, 0, 17, 30, cu, 14, 16, true); for (const [x, z] of [[-48, -28], [48, -28], [-48, 28], [48, 28]]) { b.box(14, 44, 14, s, x, 0, z); b.sphere(6.5, cu, x, 44, z, 1.3, true); b.cyl(0.6, 0.3, 6, gold(), x, 52, z, 6, false); }
+    for (let i = 0; i < 6; i++) column(b, 1.2, 22, s, -20 + i * 8, 3, 38); pediment(b, 50, 8, 4, s, 0, 28, 38); b.box(60, 3, 8, s, 0, 0, 40, false); return b; }, { hide: 70 });
+  add('Victory Column', 52.51450, 13.35010, () => { const b = new B(), s = C(0xb8a080, 0.9), g = gold(); b.box(22, 7, 22, C(0x9a3a2a, 0.85), 0, 0, 0); b.cyl(9, 9, 8, s, 0, 7, 0, 24);
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; b.cyl(0.6, 0.6, 7, s, Math.cos(a) * 9.6, 7, Math.sin(a) * 9.6, 8, false); }
+    b.cyl(3.6, 3, 40, s, 0, 15, 0, 20); for (let i = 0; i < 3; i++) { const y = 22 + i * 10; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; b.cyl(0.25, 0.25, 4, g, Math.cos(a) * 3.6, y, Math.sin(a) * 3.6, 6, false); } }
+    b.cyl(4.2, 4.2, 2, s, 0, 55, 0, 16, false); b.cyl(1.8, 1.4, 5, g, 0, 57, 0, 12, false); b.sphere(1.1, g, 0, 63, 0); for (const sd of [-1, 1]) { const w = new THREE.BoxGeometry(0.3, 3.4, 1.8); const m = b.mesh(w, g, sd * 1.4, 62.5, -0.4); m.rotation.z = sd * 0.5; } return b; }, { hide: 20 });
+  add('Checkpoint Charlie', 52.50752, 13.39040, () => { const b = new B(), w = C(0xf2f0ea, 0.6); b.box(4, 2.8, 3, w, 0, 0, 0); b.box(4.6, 0.3, 3.6, w, 0, 2.8, 0, false);
+    for (let i = 0; i < 2; i++) b.box(0.5, 0.15, 3.2, C(0x2a2c30, 0.5), -2 + i * 4, 2.95, 0, false); for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI; b.box(1.1, 0.4, 0.5, C(0xb8a070, 0.95), Math.cos(a) * 3.2, (i % 2) * 0.4, -2.6 - Math.sin(a) * 1.2, false, a); }
+    b.cyl(0.12, 0.12, 6, C(0x2a2c30, 0.5), 0, 0, 3, 6, false); const c = canvas(256, 96, (x, w2, h2) => { x.fillStyle = '#f4f4f0'; x.fillRect(0, 0, w2, h2); x.fillStyle = '#111'; x.font = 'bold 15px sans-serif'; x.textAlign = 'center'; x.fillText('YOU ARE LEAVING', 128, 26); x.fillText('THE AMERICAN SECTOR', 128, 50); x.font = '11px sans-serif'; x.fillText('VOUS SORTEZ DU SECTEUR AMÉRICAIN', 128, 76); });
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.3), new THREE.MeshStandardMaterial({ map: c, side: THREE.DoubleSide })); sg.position.set(0, 5.3, 3); b.g.add(sg); return b; }, { hide: 6 });
+  // Rome
+  add('Vittoriano (Altare della Patria)', 41.89462, 12.48323, () => { const b = new B(), m = C(0xf6f4ee, 0.55), br = C(0x4a6a50, 0.5, 0.5); b.box(135, 12, 70, m, 0, 0, 0);
+    for (let i = 0; i < 12; i++) b.box(70 - i * 2, 1, 4, m, 0, i, 37 + i * 0.1 - 2 - i * 1.3 + 14, false); b.box(110, 18, 40, m, 0, 12, -10); b.box(24, 8, 12, m, 0, 12, 14); b.box(10, 7, 6, gold(), 0, 20, 14, false);
+    const n = 16; for (let i = 0; i < n; i++) { const a = Math.PI * (0.15 + 0.7 * i / (n - 1)), x = -Math.cos(a) * 52, z = -Math.sin(a) * 14 - 2; column(b, 1.5, 15, m, x, 30, z); } b.box(112, 4, 12, m, 0, 45, -8, false);
+    for (const x of [-55, 55]) { b.box(16, 22, 18, m, x, 30, -8); b.box(16, 3, 18, m, x, 52, -8, false); b.box(10, 5, 4, br, x, 55, -8, false); for (let k = 0; k < 4; k++) b.box(1.2, 3, 3.6, br, x - 3.6 + k * 2.4, 55, -4, false); b.box(1.4, 6, 1.4, br, x, 60, -8, false); } return b; }, { hide: 80 });
+  add("Castel Sant'Angelo", 41.90306, 12.46633, () => { const b = new B(), s = C(0xc8a878, 0.92), br = C(0xa86a48, 0.9); b.box(90, 14, 90, br, 0, 0, 0);
+    for (const [x, z] of [[-45, -45], [45, -45], [-45, 45], [45, 45]]) { b.cyl(10, 11, 16, br, x, 0, z, 16); b.cyl(10.6, 10.6, 1.2, s, x, 16, z, 16, false); }
+    b.cyl(32, 32, 22, s, 0, 14, 0, 40); b.cyl(33, 33, 1.5, C(0xb09068, 0.9), 0, 36, 0, 40, false); b.box(34, 12, 30, C(0xd8b888, 0.9), 0, 36, 0); b.box(12, 8, 12, C(0xd8b888, 0.9), 0, 48, 0); b.cyl(1.2, 1, 3, br, 0, 56, 0, 8, false); b.cyl(0.9, 0.6, 4, C(0x5a7a6a, 0.5, 0.5), 0, 59, 0, 8, false);
+    for (const sd of [-1, 1]) { const w = b.mesh(new THREE.BoxGeometry(0.25, 3, 1.6), C(0x5a7a6a, 0.5, 0.5), sd * 1.1, 62, -0.3); w.rotation.z = sd * 0.6; } return b; }, { hide: 70 });
+  add('Arch of Constantine', 41.88980, 12.49065, () => { const b = new B(), m = C(0xe8e0cc, 0.8); b.box(26, 21, 7.4, m, 0, 0, 0, false);
+    archFill(b, 6.5, 4, 7.6, C(0x2a2622, 0.95), 0, 11.5, 0); b.box(6.5, 11.5, 7.6, C(0x1c1a18, 1), 0, 0, 0, false); for (const x of [-8.5, 8.5]) b.box(3.4, 7.4, 7.6, C(0x1c1a18, 1), x, 0, 0, false);
+    for (const x of [-11.5, -5.2, 5.2, 11.5]) for (const z of [-3.9, 3.9]) column(b, 0.5, 11, C(0xd8c8a8, 0.7), x, 1.5, z);
+    b.box(26.4, 6, 7.8, m, 0, 15, 0, false); b.solids.push([-11.5, 0, 3, 7.4, 0, 21, 0], [11.5, 0, 3, 7.4, 0, 21, 0], [0, 0, 26, 7.4, 13, 21, 0]); return b; }, { hide: 12 });
+  add('Spanish Steps', 41.90599, 12.48278, () => { const b = new B(), tr = C(0xe8e0cc, 0.85), ch = C(0xe8d8b8, 0.9);
+    for (let i = 0; i < 24; i++) { const w = i < 8 ? 34 : i < 16 ? 22 : 30; b.box(w, 0.9, 6, tr, 0, i * 0.9, -i * 5 + 50, true); }
+    b.box(30, 3, 30, tr, 0, 0, 65, false); b.box(1, 1, 1, tr, 0, 0, 0, false);
+    b.box(36, 22, 18, ch, 0, 21.6, -88); for (const x of [-14, 14]) { b.box(8, 16, 8, ch, x, 43.6, -82); b.cone(4.6, 6, C(0x7a7064, 0.7), x, 59.6, -82, 4); } pediment(b, 18, 5, 2, ch, 0, 43.6, -78.5);
+    b.cyl(0.6, 0.5, 14, C(0xd0c8b8, 0.8), 0, 21.6, -64, 4, false); return b; }, { hide: 60 });
+  // Paris
+  add('Opéra Garnier', 48.87198, 2.33163, () => { const b = new B(), s = C(0xe0d4b8, 0.85), cu = C(0x5a8a74, 0.55, 0.35), g = gold(); b.box(70, 30, 110, s, 0, 0, 0);
+    for (let i = 0; i < 16; i++) column(b, 0.9, 12, C(0xd8c8a8, 0.6), -30 + i * 4, 12, 55.5); b.box(64, 4, 3, s, 0, 24, 56, false); b.box(70, 12, 3, s, 0, 0, 56, false);
+    b.sphere(16, cu, 0, 30, -5, 0.55, true); b.cyl(1, 0.6, 4, g, 0, 38.8, -5, 8, false); b.box(60, 18, 26, s, 0, 30, -40); pediment(b, 60, 12, 26, cu, 0, 48, -40, Math.PI / 2 * 0); b.cyl(0.8, 0.8, 5, g, 0, 60, -40, 8, false);
+    for (const x of [-30, 30]) { b.box(4, 6, 4, g, x, 30, 55, false); } return b; }, { hide: 80 });
+  add('Panthéon (Paris)', 48.84622, 2.34600, () => { const b = new B(), s = MAT().lime; b.box(110, 30, 84, s, 0, 0, 0);
+    domeAt(b, 0, 0, 13, 30, s, 22, 16, true); for (let i = 0; i < 6; i++) column(b, 1.4, 20, s, -58, 0, -16 + i * 6.4); for (let i = 0; i < 4; i++) column(b, 1.4, 20, s, -64, 0, -10 + i * 6.6);
+    b.box(14, 4, 40, s, -60, 20, 0, false); pediment(b, 40, 8, 14, s, -60, 24, 0, Math.PI / 2); return b; }, { hide: 70 });
+  add('Luxor Obelisk (Place de la Concorde)', 48.86556, 2.32125, () => { const b = new B(), g = gold(); b.box(4.6, 4, 4.6, C(0xb8a898, 0.8), 0, 0, 0); b.box(3.6, 0.6, 3.6, g, 0, 4, 0, false);
+    b.lathe([[1.2, 0], [0.8, 21], [0.01, 21]], C(0xc8a478, 0.8), 0, 4.6, 0, 4); b.cone(0.85, 2.2, g, 0, 25.6, 0, 4);
+    for (const z of [-40, 40]) { b.cyl(9, 9.6, 1, C(0xb8b0a4, 0.7), 0, 0, z, 32, false); b.cyl(8.6, 8.6, 0.2, C(0x4a7a9a, 0.05, 0.2), 0, 0.9, z, 32, false); b.cyl(1.2, 2.2, 3, C(0x3a4a40, 0.5, 0.5), 0, 1, z, 12, false); b.cyl(3.2, 0.6, 1, C(0x3a4a40, 0.5, 0.5), 0, 4, z, 16, false); } return b; }, { hide: 0 });
+  // London
+  add('Royal Albert Hall', 51.50095, -0.17744, () => { const b = new B(), br = C(0xa8583e, 0.9), fr = C(0xd8c8a8, 0.8); const d = new THREE.CylinderGeometry(50, 50, 26, 48); d.scale(1, 1, 0.83); b.mesh(d, br, 0, 13, 0);
+    const f = new THREE.CylinderGeometry(50.4, 50.4, 3, 48, 1, true); f.scale(1, 1, 0.83); b.mesh(f, fr, 0, 21, 0); const dm = new THREE.SphereGeometry(48, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2); dm.scale(1, 0.3, 0.83); b.mesh(dm, C(0x6a7a86, 0.3, 0.6), 0, 26, 0);
+    b.cyl(7, 7, 3, glass(), 0, 37, 0, 24, false); b.solids.push([0, 0, 96, 80, 0, 32, 0]); b.box(20, 20, 14, br, 0, 0, 44); pediment(b, 20, 5, 14, br, 0, 20, 44, 0); return b; }, { hide: 60 });
+  add('BT Tower', 51.52153, -0.13888, () => { const b = tvTower({ base: 9, top: 8, shaft: 150, mat: C(0x3a4048, 0.2, 0.6), pods: [[112, 11, 26, C(0xd8d8d0, 0.6)], [146, 10, 12, C(0xd8d8d0, 0.6)]], ant: 27 });
+    for (let i = 0; i < 14; i++) b.cyl(9.5, 9.5, 0.6, C(0xd8d8d0, 0.6), 0, 20 + i * 6.5, 0, 24, false); return b; }, { hide: 20 });
+  add('20 Fenchurch Street (Walkie-Talkie)', 51.51127, -0.08347, () => { const b = new B(); const g = new THREE.CylinderGeometry(34, 25, 160, 4, 8); g.rotateY(Math.PI / 4); g.scale(1, 1, 0.72); b.mesh(g, glass(), 0, 80, 0);
+    const top = new THREE.SphereGeometry(24, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2); top.scale(1, 0.3, 0.72); b.mesh(top, glass(), 0, 160, 0); b.solids.push([0, 0, 36, 26, 0, 80, 0], [0, 0, 48, 34, 80, 165, 0]); return b; }, { hide: 30 });
+  // New York
+  add('Flatiron Building', 40.74106, -73.98967, () => { const b = new B(), s = MAT().deco; const sh = new THREE.Shape(); sh.moveTo(0, 32); sh.lineTo(-14, -28); sh.lineTo(14, -28); sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 87, bevelEnabled: false }); g.rotateX(-Math.PI / 2); b.mesh(g, s); const cap = new THREE.ExtrudeGeometry(sh, { depth: 2.5, bevelEnabled: false }); cap.rotateX(-Math.PI / 2); cap.scale(1.04, 1, 1.04); b.mesh(cap, C(0xd8ccb4, 0.7), 0, 84, 0);
+    b.solids.push([0, -10, 20, 36, 0, 87, 0], [0, 18, 8, 22, 0, 87, 0]); return b; }, { hide: 28, rot: GRID });
+  add('30 Rockefeller Plaza', 40.75874, -73.97870, () => { const b = new B(), s = MAT().deco; b.box(56, 70, 34, s, 0, 0, 0); b.box(52, 150, 28, s, 0, 70, 0); b.box(46, 39, 22, s, 0, 220, 0); b.box(30, 8, 22, C(0x5a5e64, 0.5), 0, 259, 0, false);
+    b.box(60, 0.4, 40, C(0xe8e8f0, 0.05, 0.3), 0, -0.1, -60, false); b.box(30, 0.5, 18, C(0xd8e8f4, 0.1, 0.1), 0, 0, -60, false); return b; }, { hide: 34, rot: GRID });
+  add('Brooklyn Bridge', 40.70565, -73.99695, () => { const b = new B(), s = C(0xa89a84, 0.95), d = C(0x2a2622, 1);
+    for (const x of [-243, 243]) { b.box(20, 84, 42, s, x, -2, 0); for (const z of [-10.5, 10.5]) { b.box(21, 33, 9, d, x, 41, z, false); archFill(b, 9, 6, 21, s, x, 68, z, Math.PI / 2); } b.box(22, 3, 44, s, x, 82, 0, false); }
+    const cable = (ax, ay, bx, by, sag, z) => { const pts = []; for (let i = 0; i <= 30; i++) { const t = i / 30; pts.push(new THREE.Vector3(ax + (bx - ax) * t, ay + (by - ay) * t - Math.sin(t * Math.PI) * sag, z)); } b.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.45, 6), C(0xb8b4aa, 0.5, 0.6)); };
+    for (const z of [-14, -5, 5, 14]) { cable(-243, 83, 243, 83, 40, z); cable(-243, 83, -526, 30, 8, z); cable(243, 83, 526, 30, 8, z); }
+    for (let i = -20; i <= 20; i++) for (const z of [-14, 14]) { const x = i * 11.5, y = 83 - (1 - (x / 243) ** 2) * 40; b.cyl(0.08, 0.08, y - 42, C(0xb8b4aa, 0.5, 0.6), x, 42, z, 4, false); }
+    return b; }, { hide: 0, rot: -0.778 });
+  add('Times Square', 40.75800, -73.98550, () => { const b = new B(); const ads = ['EARTHBOUND HEROES', 'NEWS 24', 'BROADWAY', 'SALE 50%', 'SODA', 'SKY TV', 'LIVE NOW', 'TONIGHT', 'NEON', 'CITY BANK', 'SNEAKERS', 'MOVIE'];
+    const pal = [['#ff2a6a', '#ffe14a'], ['#2a8aff', '#ffffff'], ['#ffd02a', '#e0102a'], ['#10d070', '#ffffff'], ['#ff6a10', '#1a1a1a'], ['#a020ff', '#40ffd8']];
+    ads.forEach((t, i) => { const c = canvas(256, 160, (x, w, h) => { const [bg, fg] = pal[i % pal.length]; const gr = x.createLinearGradient(0, 0, w, h); gr.addColorStop(0, bg); gr.addColorStop(1, '#101018'); x.fillStyle = gr; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.font = `900 ${t.length > 10 ? 26 : 38}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w / 2, h / 2); for (let k = 0; k < 30; k++) { x.fillStyle = `rgba(255,255,255,${Math.random() * 0.25})`; x.fillRect(Math.random() * w, Math.random() * h, 3, 3); } });
+      const side = i % 2 ? 1 : -1, z = -66 + (i >> 1) * 26, wd = 14 + (i % 3) * 4, ht = 9 + (i % 4) * 4, y = 10 + (i % 3) * 14; const p = new THREE.Mesh(new THREE.PlaneGeometry(wd, ht), new THREE.MeshBasicMaterial({ map: c, toneMapped: false }));
+      p.position.set(side * 24, y + ht / 2, z); p.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; b.g.add(p); const fr = new THREE.Mesh(new THREE.BoxGeometry(0.6, ht + 0.8, wd + 0.8), C(0x1a1a1e, 0.4, 0.6)); fr.position.set(side * 24.4, y + ht / 2, z); b.g.add(fr); });
+    for (let k = 0; k < 3; k++) { const c = canvas(512, 64, (x, w, h) => { x.fillStyle = '#05060a'; x.fillRect(0, 0, w, h); x.fillStyle = ['#ff3030', '#30ff90', '#ffd030'][k]; x.font = 'bold 34px monospace'; x.fillText(['DOW ▲ 2.4%  NASDAQ ▲ 1.1%  ', 'BREAKING: HERO SPOTTED OVER MIDTOWN  ', 'TONIGHT: 7PM  8PM  9PM  '][k], 10, 44); });
+      c.wrapS = THREE.RepeatWrapping; const t = new THREE.Mesh(new THREE.PlaneGeometry(40, 2.4), new THREE.MeshBasicMaterial({ map: c, toneMapped: false })); t.position.set(k === 1 ? -23.5 : 23.5, 6 + k * 2, -10 - k * 30); t.rotation.y = k === 1 ? Math.PI / 2 : -Math.PI / 2; t.userData.ticker = c; b.g.add(t); }
+    b.g.userData.ticker = true; return b; }, { hide: 0, rot: GRID });
+
   return P.filter(p => p.build);
 }

@@ -1,0 +1,14 @@
+berlin 6.4 x 4.5 km
+  idx_building.json: 4 row groups -> 17809 rows
+  idx_part.json: 2 row groups -> 4596 rows
+  removed 272 duplicate shapes
+  buildings 17694 (3511 heights estimated)
+  idx_segment.json: 6 row groups -> 23504 rows
+  road edges 61327, nodes 43799
+  idx_land.json: 8 row groups -> 28127 rows
+  idx_water.json: 1 row groups -> 167 rows
+  idx_landuse.json: 6 row groups -> 5275 rows
+  mask 1609 1114 inland water 3% green 21% 85 KB
+  idx_infra.json: 10 row groups -> 64618 rows
+  props {6: 1098, 3: 4868, 1: 10106, 2: 4890, 8: 2949, 7: 1909, 5: 442, 10: 97, 4: 206, 20: 27432}
+  wrote berlin.bin.gz 1.59 MB (raw 2.70 MB)

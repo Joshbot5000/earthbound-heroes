@@ -1,0 +1,14 @@
+london 11.8 x 7.2 km
+  idx_building.json: 12 row groups -> 96256 rows
+  idx_part.json: 2 row groups -> 11023 rows
+  removed 1661 duplicate shapes
+  buildings 100692 (40603 heights estimated)
+  idx_segment.json: 15 row groups -> 73210 rows
+  road edges 147115, nodes 106045
+  idx_land.json: 11 row groups -> 58780 rows
+  idx_water.json: 3 row groups -> 431 rows
+  idx_landuse.json: 6 row groups -> 14347 rows
+  mask 2945 1809 inland water 6% green 16% 193 KB
+  idx_infra.json: 13 row groups -> 110239 rows
+  props {5: 2123, 3: 2983, 6: 4067, 4: 1083, 8: 1596, 2: 5356, 10: 106, 7: 225, 1: 1983, 20: 59652}
+  wrote london.bin.gz 4.88 MB (raw 8.47 MB)

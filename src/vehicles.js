@@ -50,6 +50,12 @@ const TYPES = {
   rickshaw: { len: 2.75, w: 1.35, mass: 420, max: 15, acc: 5, wheel: 0.24, wb: 0.95, track: 0.58, fixedColor: 0x161616, roofColor: 0xf0c020, rick: true,
     body: [[-1.3, 0.6, 0.3, 0.75], [-1.2, 0.66, 0.24, 0.9], [0.2, 0.66, 0.24, 0.88], [0.9, 0.42, 0.26, 0.85], [1.35, 0.25, 0.3, 0.9]], cab: null },
 };
+// city liveries: cream Berlin taxis and yellow double-deckers, white Rome taxis and grey-and-red Rome buses
+TYPES.cab_berlin = { ...TYPES.cab_ny, fixedColor: 0xeee4c4, sign: 0xfff6d0 };
+TYPES.cab_rome = { ...TYPES.cab_ny, fixedColor: 0xf4f4f0, sign: 0xffffff };
+TYPES.cab_paris = { ...TYPES.cab_ny, fixedColor: 0x1a1c20, sign: 0x9adcff };
+TYPES.bus_berlin = { ...TYPES.bus_london, fixedColor: 0xf2c418 };
+TYPES.bus_rome = { ...TYPES.bus_mumbai, fixedColor: 0xc8c8c0, stripe: 0xb81a1a };
 export const VEHICLE_SPECS = TYPES;
 
 function loft(st, K = 20, e = 0.32) {

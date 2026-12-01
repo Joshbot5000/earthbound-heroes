@@ -42,9 +42,15 @@ export class UI {
       if (G.state !== 'play') return;
       if (e.pointerType !== 'mouse') { if (!this.touchEvents && !e.__stick && e.pointerId !== this.stick.id && this.lookId === -1) { this.lookId = e.pointerId; this.lx = e.clientX; this.ly = e.clientY; } return; }
       if (!document.pointerLockElement && cv.requestPointerLock) { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => { }); }
-      if (e.button === 0) press('attack', true); if (e.button === 2) press('aim', true); this.drag = true;
+      this.drag = true;
     });
-    addEventListener('pointerup', e => { if (!this.touchEvents && e.pointerId === this.lookId) this.lookId = -1; if (e.pointerType !== 'touch') { if (e.button === 0) press('attack', false); if (e.button === 2) press('aim', false); this.drag = false; } });
+    // mouse buttons via mouse events: unlike pointer events these fire for every button, so you can hold right to aim
+    // and click left to shoot at the same time; the buttons bitmask keeps both in sync if an event is missed
+    addEventListener('touchstart', () => { this.lastTouch = performance.now(); }, { capture: true, passive: true });
+    cv.addEventListener('mousedown', e => { if (G.state !== 'play' || performance.now() - (this.lastTouch || -1e9) < 1000) return; if (e.button === 0) press('attack', true); if (e.button === 2) press('aim', true); });
+    addEventListener('mouseup', e => { if (e.button === 0) press('attack', false); if (e.button === 2) press('aim', false); });
+    addEventListener('blur', () => { press('attack', false); if (!this.touchAim) press('aim', false); });
+    addEventListener('pointerup', e => { if (!this.touchEvents && e.pointerId === this.lookId) this.lookId = -1; if (e.pointerType !== 'touch') { this.drag = false; } });
     addEventListener('wheel', e => { if (G.state === 'play' && G.weapons && G.player && G.player.fps && G.weapons.current && G.weapons.current.zooms) { const now = performance.now(); if (Math.abs(e.deltaY) > 4 && now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.zoomStep(e.deltaY > 0 ? -1 : 1); } return; } if (G.state === 'play' && G.weapons && Math.abs(e.deltaY) > 4) { const now = performance.now(); if (now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.cycle(e.deltaY > 0 ? 1 : -1); } } }, { passive: true });
     addEventListener('pointercancel', e => { if (!this.touchEvents && e.pointerId === this.lookId) this.lookId = -1; });
     addEventListener('pointermove', e => {

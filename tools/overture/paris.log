@@ -1,0 +1,14 @@
+paris 11.4 x 6.1 km
+  idx_building.json: 10 row groups -> 89153 rows
+  idx_part.json: 1 row groups -> 4814 rows
+  removed 940 duplicate shapes
+  buildings 86862 (30665 heights estimated)
+  idx_segment.json: 11 row groups -> 71829 rows
+  road edges 171490, nodes 116953
+  idx_land.json: 12 row groups -> 105198 rows
+  idx_water.json: 2 row groups -> 532 rows
+  idx_landuse.json: 5 row groups -> 9355 rows
+  mask 2838 1531 inland water 3% green 13% 167 KB
+  idx_infra.json: 11 row groups -> 139000 rows
+  props {5: 2104, 4: 1065, 8: 4401, 6: 3541, 2: 10724, 7: 7481, 3: 1766, 10: 157, 1: 18185, 20: 106530}
+  wrote paris.bin.gz 5.77 MB (raw 9.71 MB)

@@ -2,6 +2,7 @@
 // building footprints and heights, streets, river banks, parks, trees and street furniture. Elsewhere
 // cities are generated at real city locations in the architecture of their region.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { G, clamp, lerp, smooth, hash2, rng, fbm } from './util.js';
 import { Geo, CH, BLOCK } from './geo.js';
 import { City, BASE } from './city.js';
@@ -305,6 +306,7 @@ export class World {
         mb.building({ rings, y0: BASE + (B.minh[i] > 0.5 ? B.minh[i] : -4), y1: BASE + B.hgt[i], g: BASE, col: look.col, roofCol: look.roof, style: look.style, tex: look.tex, seed: hash2(i, 3, 1), shop: look.shop, roof: B.roof[i], parapet: !far });
         n++;
         if (!far && reg.tanks && B.hgt[i] < 45 && !B.roof[i]) { const w = B.box[i * 4 + 2] - B.box[i * 4], d = B.box[i * 4 + 3] - B.box[i * 4 + 1], k = Math.floor(Math.min(3, w * d / 120)); for (let t = 0; t < k; t++) { const tx = B.box[i * 4] + c.ox + w * (0.3 + 0.4 * hash2(i, t, 1)), tz = B.box[i * 4 + 1] + c.oz + d * (0.3 + 0.4 * hash2(i, t, 2)); if (rings.length === 1 && insideSolid({ rings }, tx, tz)) tops.push([tx, BASE + B.hgt[i], tz, 0]); } }
+        if (!far && c.region === 'us' && B.hgt[i] > 18 && B.hgt[i] < 110 && hash2(i, 7, 3) < 0.38) { const w = B.box[i * 4 + 2] - B.box[i * 4], d = B.box[i * 4 + 3] - B.box[i * 4 + 1]; if (w * d > 180) { const tx = B.box[i * 4] + c.ox + w * (0.25 + 0.5 * hash2(i, 1, 4)), tz = B.box[i * 4 + 1] + c.oz + d * (0.25 + 0.5 * hash2(i, 2, 4)); if (rings.length === 1 && insideSolid({ rings }, tx, tz)) { tops.push([tx, BASE + B.hgt[i], tz, 2]); tops.push([tx, BASE + B.hgt[i], tz, 3]); } } }
         if (!far && c.region === 'uk' && B.roof[i] && B.hgt[i] < 20) { const cx2 = (B.box[i * 4] + B.box[i * 4 + 2]) / 2 + c.ox, cz2 = (B.box[i * 4 + 1] + B.box[i * 4 + 3]) / 2 + c.oz; if (hash2(i, 5, 5) < 0.8) tops.push([cx2 + (hash2(i, 1, 9) - 0.5) * 3, BASE + B.hgt[i] + 1.2, cz2 + (hash2(i, 2, 9) - 0.5) * 3, 1]); }
       }
     } else {
@@ -315,8 +317,14 @@ export class World {
     if (!n || mb.empty) return null;
     const m = new THREE.Mesh(mb.geometry(), this.facade(ch.regKey)); m.castShadow = true; m.receiveShadow = true;
     if (tops.length) {
-      if (!this.topGeo) { this.topGeo = [new THREE.CylinderGeometry(0.75, 0.8, 1.5, 14).translate(0, 0.75, 0), new THREE.BoxGeometry(0.7, 2.4, 1.4).translate(0, 1.2, 0)]; this.topMat = [new THREE.MeshStandardMaterial({ color: 0x1a1b1c, roughness: 0.5 }), new THREE.MeshStandardMaterial({ color: 0x7a4a3a, roughness: 0.9 })]; }
-      for (const kind of [0, 1]) { const list = tops.filter(t => t[3] === kind); if (!list.length) continue; const im = new THREE.InstancedMesh(this.topGeo[kind], this.topMat[kind], list.length), mx = new THREE.Matrix4(); list.forEach((t, j) => { mx.makeTranslation(t[0], t[1], t[2]); im.setMatrixAt(j, mx); }); im.castShadow = true; im.computeBoundingSphere(); m.add(im); }
+      if (!this.topGeo) { this.topGeo = [new THREE.CylinderGeometry(0.75, 0.8, 1.5, 14).translate(0, 0.75, 0), new THREE.BoxGeometry(0.7, 2.4, 1.4).translate(0, 1.2, 0)]; this.topMat = [new THREE.MeshStandardMaterial({ color: 0x1a1b1c, roughness: 0.5 }), new THREE.MeshStandardMaterial({ color: 0x7a4a3a, roughness: 0.9 })];
+        // New York water tower: cedar barrel with iron hoops and a conical cap, on a steel stand
+        const staves = document.createElement('canvas'); staves.width = 128; staves.height = 128; const sx = staves.getContext('2d'); sx.fillStyle = '#7a5a3e'; sx.fillRect(0, 0, 128, 128); for (let i = 0; i < 128; i += 8) { const v = 90 + Math.random() * 40 | 0; sx.fillStyle = `rgb(${v + 30},${v},${v - 30})`; sx.fillRect(i, 0, 7, 128); } sx.fillStyle = '#2a2826'; for (const y of [10, 40, 70, 100, 122]) sx.fillRect(0, y, 128, 3);
+        const wt = new THREE.CanvasTexture(staves); wt.wrapS = THREE.RepeatWrapping; wt.repeat.set(3, 1); wt.colorSpace = THREE.SRGBColorSpace;
+        this.topGeo[2] = mergeGeometries([new THREE.CylinderGeometry(2.1, 2.2, 4.4, 20).translate(0, 3.4 + 2.2, 0), new THREE.ConeGeometry(2.4, 1.9, 20).translate(0, 3.4 + 4.4 + 0.95, 0)]); this.topMat[2] = new THREE.MeshStandardMaterial({ map: wt, roughness: 0.95 });
+        const legs = []; for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; legs.push(new THREE.CylinderGeometry(0.09, 0.09, 3.4, 5).translate(Math.cos(a) * 1.7, 1.7, Math.sin(a) * 1.7)); } legs.push(new THREE.CylinderGeometry(2.3, 2.3, 0.25, 20).translate(0, 3.3, 0)); legs.push(new THREE.TorusGeometry(1.7, 0.05, 4, 20).rotateX(Math.PI / 2).translate(0, 1.6, 0));
+        this.topGeo[3] = mergeGeometries(legs.map(g => g.index ? g.toNonIndexed() : g)); this.topMat[3] = new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.6, metalness: 0.5 }); }
+      for (const kind of [0, 1, 2, 3]) { const list = tops.filter(t => t[3] === kind); if (!list.length) continue; const im = new THREE.InstancedMesh(this.topGeo[kind], this.topMat[kind], list.length), mx = new THREE.Matrix4(); list.forEach((t, j) => { mx.makeTranslation(t[0], t[1], t[2]); im.setMatrixAt(j, mx); }); im.castShadow = true; im.computeBoundingSphere(); m.add(im); }
     }
     return m;
   }

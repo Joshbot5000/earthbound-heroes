@@ -17,6 +17,8 @@ CITIES = {
     'tokyo': dict(name='Tokyo', bbox=(139.700, 35.645, 139.815, 35.715), region='japan', drive='left'),
     'dubai': dict(name='Dubai', bbox=(55.240, 25.170, 55.320, 25.235), region='gulf', drive='right'),
     'sydney': dict(name='Sydney', bbox=(151.185, -33.890, 151.240, -33.840), region='australia', drive='left'),
+    'rome': dict(name='Rome', bbox=(12.445, 41.870, 12.515, 41.915), region='italy', drive='right'),
+    'berlin': dict(name='Berlin', bbox=(13.350, 52.495, 13.445, 52.535), region='germany', drive='right'),
 }
 key = sys.argv[1]; C = CITIES[key]; x0, y0, x1, y1 = C['bbox']
 lat0, lon0 = (y0 + y1) / 2, (x0 + x1) / 2; M = 111320.0; cos0 = math.cos(math.radians(lat0)); Q = 4  # 0.25 m units
@@ -204,7 +206,7 @@ def fillg(g, v):
     for p in (g.geoms if hasattr(g, 'geoms') else [g]):
         if p.geom_type != 'Polygon' or p.is_empty: continue
         d.polygon([px(*c) for c in p.exterior.coords], fill=v)
-        for i in p.interiors: d.polygon([px(*c) for c in i.coords], fill=0 if v else 1)
+        for i in p.interiors: d.polygon([px(*c) for c in i.coords], fill=1)   # holes (courtyards, islands) are plain land, never water
 if coastal:
     for g in landpolys: fillg(g, 1)
 GREEN = {'park': 2, 'garden': 2, 'grass': 2, 'recreation_ground': 2, 'village_green': 2, 'cemetery': 2, 'grave_yard': 2, 'meadow': 2, 'golf_course': 2, 'fairway': 2, 'pitch': 4, 'playground': 2, 'zoo': 2, 'nature_reserve': 2, 'allotments': 2, 'wood': 5, 'forest': 5, 'scrub': 2, 'beach': 3, 'sand': 3, 'bunker': 3, 'pedestrian': 6, 'plaza': 6, 'square': 6}

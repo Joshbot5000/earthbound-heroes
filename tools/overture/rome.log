@@ -1,0 +1,14 @@
+rome 5.8 x 5.0 km
+  idx_building.json: 4 row groups -> 19081 rows
+  idx_part.json: 1 row groups -> 1695 rows
+  removed 297 duplicate shapes
+  buildings 18485 (10776 heights estimated)
+  idx_segment.json: 14 row groups -> 21917 rows
+  road edges 45888, nodes 32174
+  idx_land.json: 5 row groups -> 7581 rows
+  idx_water.json: 2 row groups -> 324 rows
+  idx_landuse.json: 4 row groups -> 3207 rows
+  mask 1451 1253 coastal water 2% green 19% 79 KB
+  idx_infra.json: 11 row groups -> 28426 rows
+  props {8: 355, 2: 1199, 5: 809, 1: 682, 6: 639, 7: 50, 3: 582, 4: 77, 10: 89, 20: 9513}
+  wrote rome.bin.gz 1.36 MB (raw 2.28 MB)

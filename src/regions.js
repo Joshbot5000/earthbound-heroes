@@ -15,10 +15,18 @@ export const REGIONS = {
     trees: 'broadleaf', lamp: 'classic', bollard: '#2a2c2e', cars: ['hatch', 'hatch', 'sedan', 'suv', 'van', 'sport'], police: 'eu', ground: '#a09d94', pave: '#b0aca2', grass: '#5c8a3c', sky: 1 },
   france: { drive: 'right', walls: [[9, 1, ['#e6dcc6', '#ece3cf', '#dfd3b8', '#efe8d6'], 8], [1, 2, ['#e8e0cc'], 2]],
     tall: [[2, 4, ['#7d8a96', '#8fa0aa'], 3]], roofs: ['#4f5866', '#5a6370', '#47505c'], pitched: 0.2, mansard: true,
-    trees: 'broadleaf', lamp: 'classic', bollard: '#3a2a1e', cars: ['hatch', 'hatch', 'sedan', 'van', 'sport'], police: 'eu', ground: '#a8a49a', pave: '#b9b3a6', grass: '#5c8a3c', sky: 1 },
+    trees: 'broadleaf', lamp: 'classic', bollard: '#3a2a1e', cars: ['hatch', 'hatch', 'hatch', 'sedan', 'van', 'sport', 'cab_paris', 'cab_paris'], police: 'eu', ground: '#a8a49a', pave: '#b9b3a6', grass: '#5c8a3c', sky: 1 },
   us: { drive: 'right', walls: [[3, 3, ['#b9b3a8', '#a39d92', '#c8c0b2'], 3], [0, 0, ['#8b4a36', '#7a3f2e', '#a0583e'], 3], [1, 1, ['#d6cfc0', '#c9c1b0'], 2]],
     tall: [[2, 4, ['#6f8090', '#5a6a7a', '#8698a8', '#4a5866'], 6], [3, 3, ['#b7b0a4', '#9e988e'], 3], [1, 1, ['#d0c8b4'], 2]], roofs: ['#3a3d42', '#4a4d52'], pitched: 0.05,
     trees: 'broadleaf', lamp: 'cobra', bollard: '#d8b030', hydrant: true, cars: ['sedan', 'sedan', 'suv', 'suv', 'cab_ny', 'cab_ny', 'van', 'sport', 'hatch'], police: 'us', ground: '#9c9a94', pave: '#a9a7a0', grass: '#5e8a3e', sky: 1 },
+  // Rome: ochre, sienna and terracotta stucco, shuttered classical windows, terracotta tiled roofs, cobbled pavements
+  italy: { drive: 'right', walls: [[1, 2, ['#d8a868', '#c88a50', '#e0b878', '#b86a40', '#e8c890', '#d09060', '#c87848', '#e4c49a'], 9], [1, 1, ['#e6dcc4', '#d8ccb0'], 2], [0, 0, ['#a85a3a'], 1]],
+    tall: [[1, 2, ['#d8b888', '#c89a68'], 3], [3, 3, ['#c8c0b0'], 1]], roofs: ['#a84a2e', '#b8583a', '#9a4028', '#b0603e'], pitched: 0.8, maxH: 30,
+    trees: 'broadleaf', lamp: 'classic', bollard: '#2a2c2e', cars: ['hatch', 'hatch', 'hatch', 'hatch', 'sedan', 'cab_rome', 'cab_rome', 'van', 'bus_rome', 'sport'], police: 'eu', ground: '#a89c88', pave: '#8a8276', grass: '#6a8a3e', sky: 1.05 },
+  // Berlin: pale stucco Altbau, concrete Plattenbau, glass offices; grey and red roofs; cream taxis and yellow buses
+  germany: { drive: 'right', walls: [[1, 2, ['#e8e0cc', '#d8cdb4', '#c8c0b0', '#e8d8b8', '#b8b0a4', '#d8c8a8'], 6], [3, 3, ['#c8c4bc', '#b8b4ac', '#d8d4c8', '#a8a49c'], 4], [0, 0, ['#9a5a44', '#8a4a38'], 1]],
+    tall: [[2, 4, ['#6f8090', '#7d8a96', '#5b6b78'], 4], [3, 3, ['#c8c4bc', '#b0aca4'], 3]], roofs: ['#5a5e64', '#8a4a36', '#4a4e54'], pitched: 0.35,
+    trees: 'broadleaf', lamp: 'classic', bollard: '#2a2c2e', cars: ['sedan', 'sedan', 'hatch', 'hatch', 'suv', 'cab_berlin', 'cab_berlin', 'van', 'bus_berlin', 'sport'], police: 'eu', ground: '#9e9c96', pave: '#aaa8a0', grass: '#5c8a3c', sky: 1 },
   india: { drive: 'left', walls: [[4, 2, ['#d8cfae', '#e6d6a4', '#b9c9b4', '#d8b8a6', '#b4c0cc', '#e2c87e', '#cfc8b8', '#a8bca6', '#e2b890', '#c8a0b0', '#9fb4c8', '#d8c090'], 9], [4, 3, ['#a8a294', '#9a9484', '#b8ae98'], 4], [5, 1, ['#b8925e', '#a88a5a', '#c09a68'], 2], [3, 2, ['#e8e2d0', '#d8d0bc'], 2]],
     tall: [[3, 3, ['#e8e2d6', '#d8d2c6', '#f0ece4'], 3], [2, 4, ['#6f8a96', '#5b7480'], 2]], roofs: ['#8a8478', '#7a7468', '#9a9488'], pitched: 0.03,
     trees: 'tropical', lamp: 'tall', bollard: '#e8d040', tanks: true, weathered: true, cars: ['taxi_mumbai', 'taxi_mumbai', 'taxi_mumbai', 'rickshaw', 'rickshaw', 'hatch', 'hatch', 'sedan', 'suv', 'bus_mumbai', 'van'], police: 'india',
@@ -63,7 +71,8 @@ for (const r of Object.values(REGIONS)) {
 const C = (list, reg) => { for (const c of list) COUNTRY[c] = reg; }, COUNTRY = {};
 C(['United Kingdom', 'Ireland'], 'uk');
 C(['France', 'Belgium', 'Luxembourg', 'Monaco'], 'france');
-C(['Germany', 'Italy', 'Spain', 'Portugal', 'Netherlands', 'Switzerland', 'Austria', 'Denmark', 'Sweden', 'Norway', 'Finland', 'Poland', 'Czechia', 'Czech Republic', 'Hungary', 'Greece', 'Croatia', 'Romania', 'Bulgaria', 'Serbia', 'Slovakia', 'Slovenia', 'Iceland', 'Estonia', 'Latvia', 'Lithuania', 'Turkey', 'Israel', 'Malta', 'Cyprus'], 'europe');
+C(['Italy', 'San Marino', 'Vatican'], 'italy'); C(['Germany'], 'germany');
+C(['Spain', 'Portugal', 'Netherlands', 'Switzerland', 'Austria', 'Denmark', 'Sweden', 'Norway', 'Finland', 'Poland', 'Czechia', 'Czech Republic', 'Hungary', 'Greece', 'Croatia', 'Romania', 'Bulgaria', 'Serbia', 'Slovakia', 'Slovenia', 'Iceland', 'Estonia', 'Latvia', 'Lithuania', 'Turkey', 'Israel', 'Malta', 'Cyprus'], 'europe');
 C(['United States of America', 'Canada'], 'us');
 C(['India', 'Pakistan', 'Bangladesh', 'Sri Lanka', 'Nepal'], 'india');
 C(['China', 'South Korea', 'Taiwan', 'Hong Kong S.A.R.', 'Macau S.A.R', 'Singapore', 'Malaysia', 'Thailand', 'Vietnam', 'Philippines', 'Indonesia', 'Myanmar', 'Cambodia', 'North Korea', 'Mongolia'], 'eastasia');
