@@ -13,15 +13,23 @@ export const WEAPONS = [
   { id: 'rifle', name: 'Assault Rifle', kind: 'hit', auto: true, dmg: 21, rate: 10, mag: 30, reload: 1.9, spread: [0.03, 0.007], range: 220, recoil: 0.013, knock: 1.5, sound: 'rifle', blurb: 'All-rounder with real reach.' },
   { id: 'shotgun', name: 'Pump Shotgun', kind: 'hit', auto: false, dmg: 14, pellets: 9, rate: 1.3, mag: 8, reload: 2.6, spread: [0.075, 0.06], range: 55, recoil: 0.06, knock: 9, sound: 'shotgun', blurb: 'Clears a room. Sends people flying.' },
   { id: 'minigun', name: 'Minigun', kind: 'hit', auto: true, dmg: 14, rate: 28, mag: 400, reload: 4, spread: [0.045, 0.03], range: 180, recoil: 0.004, knock: 2.5, spin: 0.55, heavy: 0.62, sound: 'minigun', blurb: 'Spins up, then shreds cars.' },
-  { id: 'sniper', name: 'Sniper Rifle', kind: 'hit', auto: false, dmg: 160, rate: 0.9, mag: 5, reload: 2.6, spread: [0.06, 0.0004], range: 600, recoil: 0.09, knock: 7, pierce: 3, zoom: 14, sound: 'sniper', blurb: 'Aim to scope in. Pierces three targets.' },
+  { id: 'sniper', price: 4000, name: 'Sniper Rifle', kind: 'hit', auto: false, dmg: 160, rate: 0.9, mag: 5, reload: 2.6, spread: [0.06, 0.0004], range: 600, recoil: 0.09, knock: 7, pierce: 3, zoom: 14, sound: 'sniper', blurb: 'Aim to scope in. Pierces three targets.' },
   { id: 'rocket', name: 'Rocket Launcher', kind: 'rocket', auto: false, dmg: 170, rate: 1.1, mag: 3, reload: 2.2, spread: [0.01, 0.002], speed: 75, blast: 9, recoil: 0.08, sound: 'rocket', blurb: 'One rocket, one very bad day.' },
-  { id: 'swarm', name: 'Swarm Launcher', kind: 'swarm', auto: false, dmg: 95, rate: 0.9, mag: 3, reload: 2.6, spread: [0.2, 0.15], speed: 55, blast: 6, recoil: 0.05, sound: 'rocket', blurb: 'Four homing missiles lock onto cars, enemies and the helicopter.' },
-  { id: 'grenade', name: 'Grenade Launcher', kind: 'grenade', auto: false, dmg: 130, rate: 1.8, mag: 6, reload: 2.8, spread: [0.02, 0.01], speed: 34, blast: 7.5, recoil: 0.05, sound: 'thump', blurb: 'Bouncing grenades. Bank them round corners.' },
-  { id: 'rail', name: 'Railgun', kind: 'rail', auto: false, dmg: 240, rate: 0.7, mag: 4, reload: 2.4, spread: [0.004, 0.0005], range: 500, recoil: 0.12, charge: 0.45, knock: 14, sound: 'rail', blurb: 'Charges, then punches a line through everything.' },
-  { id: 'flame', name: 'Flamethrower', kind: 'flame', auto: true, dmg: 42, rate: 30, mag: 250, reload: 3.2, spread: [0.12, 0.1], range: 15, recoil: 0, sound: 'flame', blurb: 'Sets people and cars alight.' },
-  { id: 'arc', name: 'Arc Caster', kind: 'arc', auto: false, dmg: 55, rate: 3, mag: 12, reload: 2.2, spread: [0.03, 0.01], range: 45, recoil: 0.02, chain: 5, sound: 'arc', blurb: 'Lightning that jumps between enemies.' },
+  { id: 'swarm', price: 9000, name: 'Swarm Launcher', kind: 'swarm', auto: false, dmg: 95, rate: 0.9, mag: 3, reload: 2.6, spread: [0.2, 0.15], speed: 55, blast: 6, recoil: 0.05, sound: 'rocket', blurb: 'Four homing missiles lock onto cars, enemies and the helicopter.' },
+  { id: 'grenade', price: 5000, name: 'Grenade Launcher', kind: 'grenade', auto: false, dmg: 130, rate: 1.8, mag: 6, reload: 2.8, spread: [0.02, 0.01], speed: 34, blast: 7.5, recoil: 0.05, sound: 'thump', blurb: 'Bouncing grenades. Bank them round corners.' },
+  { id: 'rail', price: 15000, name: 'Railgun', kind: 'rail', auto: false, dmg: 240, rate: 0.7, mag: 4, reload: 2.4, spread: [0.004, 0.0005], range: 500, recoil: 0.12, charge: 0.45, knock: 14, sound: 'rail', blurb: 'Charges, then punches a line through everything.' },
+  { id: 'flame', price: 6000, name: 'Flamethrower', kind: 'flame', auto: true, dmg: 42, rate: 30, mag: 250, reload: 3.2, spread: [0.12, 0.1], range: 15, recoil: 0, sound: 'flame', blurb: 'Sets people and cars alight.' },
+  { id: 'arc', price: 8000, name: 'Arc Caster', kind: 'arc', auto: false, dmg: 55, rate: 3, mag: 12, reload: 2.2, spread: [0.03, 0.01], range: 45, recoil: 0.02, chain: 5, sound: 'arc', blurb: 'Lightning that jumps between enemies.' },
 ];
 export const BY_ID = Object.fromEntries(WEAPONS.map(w => [w.id, w]));
+WEAPONS.push(
+  { id: 'harpoon', price: 7000, name: 'Harpoon Gun', kind: 'hit', pull: true, auto: false, dmg: 45, rate: 1.4, mag: 4, reload: 1.8, spread: [0.01, 0.003], range: 70, recoil: 0.04, knock: 0, sound: 'shotgun', blurb: 'Spears a target and reels it in to you.' },
+  { id: 'freeze', price: 10000, name: 'Cryo Blaster', kind: 'hit', freeze: 5, auto: true, dmg: 9, rate: 8, mag: 40, reload: 2, spread: [0.03, 0.01], range: 60, recoil: 0.005, knock: 0, sound: 'arc', blurb: 'Freezes people and cars solid. Shatter them after.' },
+  { id: 'vortex', price: 18000, name: 'Singularity Cannon', kind: 'grenade', vortex: true, auto: false, dmg: 220, rate: 0.6, mag: 2, reload: 3.2, spread: [0.02, 0.01], speed: 30, blast: 10, recoil: 0.08, sound: 'thump', blurb: 'Opens a black hole that drags in people and cars, then bursts.' },
+  { id: 'strike', price: 25000, name: 'Orbital Strike', kind: 'beacon', auto: false, dmg: 400, rate: 0.3, mag: 1, reload: 6, spread: [0, 0], range: 400, recoil: 0.02, blast: 14, sound: 'rail', blurb: 'Paint a target. Three seconds later the sky falls on it.' },
+);
+for (const w of WEAPONS) BY_ID[w.id] = w;
+export const STARTER = ['pistol', 'smg', 'rifle', 'shotgun', 'rocket', 'minigun'];
 export const DEFAULT_LOADOUT = ['pistol', 'rifle', 'shotgun', 'rocket', 'minigun'];
 
 // ---------- models ----------
@@ -55,6 +63,10 @@ export function gunModel(id) {
   else if (id === 'rail') { add(box(0.07, 0.09, 0.7), gunMat, 0, 0.04, 0.2); for (let i = 0; i < 4; i++) add(box(0.09, 0.02, 0.05), glowMat, 0, 0.09, 0.0 + i * 0.13); add(box(0.04, 0.12, 0.05), gunMat, 0, -0.05, 0.0); muzzle = 0.56; g.userData.glow = true; }
   else if (id === 'flame') { add(cyl(0.035, 0.55), gunMat, 0, 0.03, 0.2); add(cyl(0.06, 0.3), flameMat, 0.09, -0.05, -0.05); add(box(0.04, 0.12, 0.05), gunMat, 0, -0.05, 0.05); muzzle = 0.48; }
   else if (id === 'arc') { add(box(0.06, 0.08, 0.3), gunMat, 0, 0.03, 0.08); for (let i = 0; i < 3; i++) add(new THREE.TorusGeometry(0.045, 0.008, 6, 14), glowMat, 0, 0.03, 0.17 + i * 0.05); add(box(0.035, 0.12, 0.04), gunMat, 0, -0.05, 0.0); muzzle = 0.32; }
+  else if (id === 'harpoon') { add(cyl(0.04, 0.6), gunMat, 0, 0.03, 0.15); add(cyl(0.012, 0.5), gunMat2, 0, 0.03, 0.55); add(new THREE.ConeGeometry(0.035, 0.12, 6).rotateX(Math.PI / 2), glowMat, 0, 0.03, 0.82); add(box(0.04, 0.12, 0.05), gunMat, 0, -0.05, 0.0); muzzle = 0.85; }
+  else if (id === 'freeze') { add(box(0.07, 0.09, 0.36), gunMat, 0, 0.03, 0.1); add(cyl(0.05, 0.12), glowMat, 0, 0.03, 0.32); add(new THREE.TorusGeometry(0.06, 0.012, 6, 14), glowMat, 0, 0.03, 0.24); add(cyl(0.045, 0.2), glowMat, 0.07, 0.07, -0.02); add(box(0.04, 0.12, 0.05), gunMat, 0, -0.05, 0.0); muzzle = 0.4; }
+  else if (id === 'vortex') { add(cyl(0.09, 0.6, 16), gunMat, 0, 0.02, 0.15); add(new THREE.SphereGeometry(0.1, 14, 10), new THREE.MeshStandardMaterial({ color: 0x6a20c0, emissive: 0x9a40ff, emissiveIntensity: 2.5 }), 0, 0.02, 0.48); for (let i = 0; i < 3; i++) add(new THREE.TorusGeometry(0.1, 0.012, 6, 16), glowMat, 0, 0.02, 0.0 + i * 0.12); add(box(0.04, 0.12, 0.05), gunMat, 0, -0.1, 0.0); muzzle = 0.55; }
+  else if (id === 'strike') { add(box(0.06, 0.07, 0.3), gunMat, 0, 0.03, 0.08); add(cyl(0.025, 0.1), new THREE.MeshStandardMaterial({ color: 0xff2020, emissive: 0xff2020, emissiveIntensity: 3 }), 0, 0.03, 0.27); add(box(0.08, 0.05, 0.08), gunMat3, 0, 0.1, 0.05); add(box(0.035, 0.12, 0.04), gunMat, 0, -0.05, 0.0); muzzle = 0.32; }
   g.userData.muzzle = muzzle; return g;
 }
 
@@ -78,6 +90,7 @@ export class Weapons {
   constructor() {
     let lo = null; try { lo = JSON.parse(localStorage.getItem('eh.loadout')); } catch (e) { }
     this.loadout = Array.isArray(lo) && lo.length === 5 && lo.every(x => BY_ID[x]) ? lo : DEFAULT_LOADOUT.slice();
+    let own = null; try { own = JSON.parse(localStorage.getItem('eh.owned')); } catch (e) { } this.owned = new Set([...STARTER, ...(Array.isArray(own) ? own : []), ...this.loadout]);
     this.slot = 0; this.ammo = {}; for (const w of WEAPONS) this.ammo[w.id] = w.mag;
     this.cool = 0; this.reloadT = 0; this.spinV = 0; this.chargeT = 0; this.bloom = 0; this.aimK = 0; this.firedT = 9; this.projectiles = []; this.models = {}; this.held = null; this.npcGuns = new Map();
     this.decals = new THREE.InstancedMesh(new THREE.CircleGeometry(0.07, 8), new THREE.MeshBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), 300);
@@ -86,6 +99,8 @@ export class Weapons {
     this.flashMesh.visible = false; G.scene.add(this.flashMesh);
     this.rocketGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.6, 8).rotateX(Math.PI / 2); this.nadeGeo = new THREE.SphereGeometry(0.09, 10, 8);
   }
+  owns(id) { return this.owned.has(id); }
+  buy(id) { this.owned.add(id); try { localStorage.setItem('eh.owned', JSON.stringify([...this.owned])); } catch (e) { } this.ammo[id] = BY_ID[id].mag; }
   get current() { return this.slot ? BY_ID[this.loadout[this.slot - 1]] : null; }
   setLoadout(lo) { this.loadout = lo.slice(); try { localStorage.setItem('eh.loadout', JSON.stringify(lo)); } catch (e) { } this.select(this.slot); }
   select(i) {
@@ -200,6 +215,8 @@ export class Weapons {
       const rk = w.kind === 'rocket';
       this.projectiles.push({ w, m, vel: dir.normalize().clone().multiplyScalar(rk ? w.speed * 0.35 : w.speed).add(rk ? V() : p.vel.clone().multiplyScalar(0.5)), life: rk ? 6 : 2.2, bounces: 0, age: 0, prev: muzzle.clone() });
       if (rk) this.backblast(muzzle, dir); else G.vfx.emit('smoke', muzzle, { n: 4, speed: 1, life: 0.8, size: 0.35, dir: _a.copy(dir).multiplyScalar(2) });
+    } else if (w.kind === 'beacon') {
+      const r = this.aimRay(w), h = this.trace(r.o, r.d, w.range); G.vfx.beam('energy', muzzle.clone(), h.p.clone(), { width: 0.04, color: 0xff2020, core: 0xffa0a0, life: 0.5 }); G.throwables && G.throwables.strike(h.p.clone(), w);
     } else if (w.kind === 'swarm') {
       const r = this.aimRay(w, 0), targets = [];
       for (const c of G.ents.cars) if (!c.dead && c !== p.car) targets.push(c); for (const n of G.ents.npcs) if (!n.dead && n.kind !== 'ped') targets.push(n); if (G.wanted.heli && !G.wanted.heli.down) targets.push(G.wanted.heli);
@@ -270,15 +287,20 @@ export class Weapons {
   // what a bullet does when it lands
   impact(w, h, d, muzzle, tracer) {
     this.lastImpact = h.type + ':' + h.t.toFixed(1);
-    if (tracer || Math.random() < 0.3) { if (w.id === 'sniper') { G.vfx.beam('energy', muzzle.clone(), h.p.clone(), { width: 0.05, color: 0xfff0c0, core: 0xffffff, life: 0.3 }); G.vfx.emit('steam', _c.lerpVectors(muzzle, h.p, 0.3), { n: 3, speed: 0.3, life: 1.2, size: 0.3 }); } else G.vfx.tracer(muzzle, h.p, 0xffc870, 0.045); }
+    if (tracer || Math.random() < 0.3) { if (w.id === 'sniper') { G.vfx.beam('energy', muzzle.clone(), h.p.clone(), { width: 0.05, color: 0xfff0c0, core: 0xffffff, life: 0.3 }); G.vfx.emit('steam', _c.lerpVectors(muzzle, h.p, 0.3), { n: 3, speed: 0.3, life: 1.2, size: 0.3 }); } else if (w.freeze) G.vfx.beam('energy', muzzle.clone(), h.p.clone(), { width: 0.08, color: 0x7fdcff, core: 0xffffff, life: 0.12 }); else G.vfx.tracer(muzzle, h.p, 0xffc870, 0.045); }
     const dmg = w.dmg;
+    if (h.type === 'npc' && w.freeze && h.ent.frozen > 0) { G.fx.burst(h.p, 0xbfefff, 3, 2, 0.6, 0.5, 6, 0.1); return; }
     if (h.type === 'npc') {
       const n = h.ent, head = h.p.y > n.pos.y + 1.52 * n.rig.root.scale.x, k = head ? 2.4 : 1;
       n.hit(dmg * k, d, (w.knock || 1) * (n.dead ? 2 : 1), 'player'); G.fx.burst(h.p, 0x8a1010, head ? 14 : 6, 3, 0.4, 0.5, 8, 0.1);
       this.marker(n, head);
+      if (w.pull && !n.dead) { const p = G.player.pos; n.vel.set(p.x - n.pos.x, 0, p.z - n.pos.z).normalize().multiplyScalar(17); n.vel.y = 6; G.vfx.beam('energy', muzzle.clone(), h.p.clone(), { width: 0.04, color: 0xd8d8d0, core: 0xffffff, life: 0.45 }); }
+      if (w.freeze && !n.dead) { n.freeze(w.freeze); G.fx.burst(h.p, 0xbfefff, 6, 2, 0.6, 0.5, 6, 0.12); }
     } else if (h.type === 'car') {
       const c = h.ent; c.damage(dmg * 0.45, h.p.x, h.p.z); c.vel.addScaledVector(d, (w.knock || 1) * 0.6 * 1400 / c.spec.mass); if (c.ai === 'traffic' || c.ai === 'road') { c.ai = 'none'; c.touched = true; c.vel.set(Math.sin(c.yaw) * c.vf, 0, Math.cos(c.yaw) * c.vf); }
-      G.vfx.emit('spark', h.p, { n: 8, speed: 7, life: 0.3, size: 0.07 }); G.audio.ping && G.audio.ping(h.p); if (c.police) G.wanted.crime(0.25); G.ui.hitmarker(false, false);
+      G.vfx.emit('spark', h.p, { n: 8, speed: 7, life: 0.3, size: 0.07 }); G.audio.ping && G.audio.ping(h.p); if (c.police) G.wanted.crime(0.25);
+      if (w.pull) { const p = G.player.pos; c.vel.addScaledVector(_a.set(p.x - c.pos.x, 0, p.z - c.pos.z).normalize(), 14); G.vfx.beam('energy', muzzle.clone(), h.p.clone(), { width: 0.04, color: 0xd8d8d0, core: 0xffffff, life: 0.45 }); }
+      if (w.freeze) { c.frozen = Math.max(c.frozen || 0, w.freeze * 1.5); G.fx.burst(h.p, 0xbfefff, 6, 2, 0.6, 0.5, 6, 0.12); } G.ui.hitmarker(false, false);
     } else if (h.type === 'heli') { G.wanted.hitHeli(dmg * 0.6); G.vfx.emit('spark', h.p, { n: 10, speed: 8, life: 0.35, size: 0.12 }); G.ui.hitmarker(!!(G.wanted.heli && G.wanted.heli.down), false); G.audio.ping && G.audio.ping(h.p); }
     else if (h.type === 'foe') { G.air.hitFoe(h.ent, dmg * 0.7); G.vfx.emit('spark', h.p, { n: 10, speed: 8, life: 0.35, size: 0.12 }); G.ui.hitmarker(h.ent.dead, false); }
     else if (h.type === 'prop') { const q = h.ent; if (q.m < dmg * 4) G.props.knock(q, _c.copy(d).multiplyScalar(dmg * 0.12), h.p); G.fx.burst(h.p, 0xffe0a0, 5, 4, 0.2, 0.5, 10, 0.05); }
@@ -293,6 +315,7 @@ export class Weapons {
   }
   marker(n, head) { G.ui.hitmarker(n.dead, head); if (n.dead && !n.counted) { n.counted = true; G.ui.killfeed && G.ui.killfeed(n, head); } }
   explode(p, w) {
+    if (w.vortex && G.throwables && !w.burst) { G.throwables.vortex(p, w); return; }
     G.fx.explosion(p, w.blast / 8); G.ents.blast(p, w.blast, w.dmg, 13, null);
     const h = G.wanted.heli; if (h && !h.down && h.pos.distanceTo(p) < w.blast + 7) G.wanted.hitHeli(w.dmg * 1.2);
     if (G.air && !w.enemy) G.air.blast(p, w);
@@ -304,7 +327,7 @@ export class Weapons {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const P = this.projectiles[i], m = P.m; P.life -= dt;
       if (P.delay > 0) { P.delay -= dt; m.position.copy(this.muzzlePos(_a)); continue; }
-      if (P.homing && P.homing.pos) { const t = P.homing, tp = _a.copy(t.pos).setY(t.pos.y + 1); const want = tp.sub(m.position).normalize().multiplyScalar(P.w.speed); P.vel.lerp(want, 1 - Math.exp(-3.5 * dt)); if (t.dead || t.down) P.homing = null; }
+      if (P.homing && P.homing.pos) { const t = P.homing, tp = _a.copy(t.pos).setY(t.pos.y + 1); const want = tp.sub(m.position).normalize().multiplyScalar(P.w.speed); P.vel.lerp(want, 1 - Math.exp(-(P.turn || 3.5) * dt)); if (t.dead || t.down) P.homing = null; }
       P.age = (P.age || 0) + dt; const rk = P.w.kind !== 'grenade';
       if (!rk) P.vel.y -= 18 * dt;
       else if (P.age > 0.12) { // motor burning: accelerate to full speed along the flight line

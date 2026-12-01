@@ -130,7 +130,7 @@ export const Geo = {
     // landmark terrain: famous mountains raised to their real summits, and land under landmarks the coarse
     // world map puts in the water (Istanbul's old city, for one)
     const F = this.featLocal(); for (let i = 0; i < F.length; i++) { const f = F[i], dx = x - f.x, dz = z - f.z, d2 = dx * dx + dz * dz; if (d2 >= f.r * f.r) continue; const t = Math.sqrt(d2) / f.r;
-      if (f.pad) h = Math.max(h, f.pad + (h - f.pad) * smooth(0.55, 1, t));
+      if (f.pad) h = f.flat ? f.pad + (h - f.pad) * smooth(0.6, 1, t) : Math.max(h, f.pad + (h - f.pad) * smooth(0.55, 1, t));
       else h += f.add * profile(f.shape, t, dx / f.r, dz / f.r); }
     return h;
   },
@@ -139,7 +139,7 @@ export const Geo = {
   featLocal() {
     const k = this.ox + ',' + this.oz + ',' + this.band; if (this._fk === k) return this._f;
     this._fk = k; this._f = [];
-    for (const f of this.features) { const x = f.lon * M * this.cosB - this.ox * CH, z = -f.lat * M - this.oz * CH; if (Math.abs(x) > 90000 + f.r || Math.abs(z) > 90000 + f.r) continue; this._f.push({ x, z, r: f.r, shape: f.shape, pad: f.pad, add: 0, h: f.h }); }
+    for (const f of this.features) { const x = f.lon * M * this.cosB - this.ox * CH, z = -f.lat * M - this.oz * CH; if (Math.abs(x) > 90000 + f.r || Math.abs(z) > 90000 + f.r) continue; this._f.push({ x, z, r: f.r, shape: f.shape, pad: f.pad, add: 0, h: f.h, flat: f.flat }); }
     // 'auto' pads (airports) flatten to the natural ground height at their centre
     const list = this._f; this._f = []; for (const f of list) if (f.pad === 'auto') f.pad = Math.max(3, this.rawHeight(f.x, f.z));
     // a mountain's height is its real summit altitude: add only what the base terrain lacks

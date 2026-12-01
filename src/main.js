@@ -25,6 +25,8 @@ import { Nav } from './nav.js';
 import { Air } from './air.js';
 import { Events } from './events.js';
 import { Fauna } from './fauna.js';
+import { Throwables } from './throw.js';
+import { Shops } from './shop.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { FXAAPass } from 'three/examples/jsm/postprocessing/FXAAPass.js';
 import { N8AOPass } from 'n8ao';
@@ -76,7 +78,7 @@ async function boot() {
   addEventListener('resize', () => { pendingResize = true; }); addEventListener('orientationchange', () => setTimeout(() => { pendingResize = true; }, 200));
 
   G.audio = new Audio(); G.fx = new FX(scene); G.vfx = new VFX(scene); G.renderer = renderer; G.sky = new SkySystem(scene, renderer, mobile); G.world = new World(scene, q);
-  G.props = new Props(scene, q); G.ents = new Ents(q); G.wanted = new Wanted(); G.bases = new Bases(); G.nav = new Nav(scene); G.air = new Air(); G.events = new Events(); G.fauna = new Fauna(); G.ui = new UI(); G.player = new Player(HEROES); G.powers = new Powers(); G.weapons = new Weapons(); G.weapons.select(0);
+  G.props = new Props(scene, q); G.ents = new Ents(q); G.wanted = new Wanted(); G.bases = new Bases(); G.nav = new Nav(scene); G.air = new Air(); G.events = new Events(); G.fauna = new Fauna(); G.throwables = new Throwables(); G.shop = new Shops(); G.settings = { assist: true }; try { Object.assign(G.settings, JSON.parse(localStorage.getItem('eh.settings')) || {}); } catch (e) { } G.ui = new UI(); G.player = new Player(HEROES); G.powers = new Powers(); G.weapons = new Weapons(); G.weapons.select(0);
   if (qs.get('t')) G.sky.timeOffset = +qs.get('t');
 
   G.setHero = i => { G.player.setHero(i); G.ui.setHero(HEROES[i], i); G.weapons && G.weapons.attachModel(G.weapons.current); };
@@ -91,7 +93,7 @@ async function boot() {
     if (zone) { try { $('loadMsg').textContent = 'Loading ' + zone.name + '…'; city = await City.load(zone, m => $('loadMsg').textContent = m); } catch (e) { console.warn(e); G.ui && G.ui.toast && G.ui.toast('Real map of ' + zone.name + ' unavailable', 'Using a generated city instead'); } }
     const t0 = performance.now(); G.ents.clear(); G.wanted.clearAll(false); G.world.reset(); G.powers.reset();
     if (G.bases) { for (const B of G.bases.live.values()) G.bases.drop(B); G.bases.live.clear(); }
-    if (G.nav) G.nav.clear();
+    if (G.nav) G.nav.clear(); if (G.shop) G.shop.clear(); if (G.throwables) G.throwables.clear();
     if (G.events) G.events.list.length = 0;
     if (G.fauna) G.fauna.clear();
     if (G.air) { if (G.player && G.player.craft) G.player.exitCraft(true); for (const B of G.air.live.values()) G.air.drop(B); G.air.live.clear(); G.air.clearPads(); G.air.clearFoes(); }
@@ -115,7 +117,7 @@ async function boot() {
       if (after) after(city); persist(); $('loading').style.opacity = 0; setTimeout(() => $('loading').style.display = 'none', 500);
     }, 60);
   };
-  const setState = s => { G.state = s; $('hud').classList.toggle('on', s === 'play'); $('title').classList.toggle('on', s === 'title'); $('mapScreen').classList.toggle('on', s === 'map'); $('pause').classList.toggle('on', s === 'pause'); $('lmap').classList.toggle('on', s === 'lmap'); $('arsenal').classList.toggle('on', s === 'arsenal'); if (s !== 'play' && document.pointerLockElement) document.exitPointerLock(); };
+  const setState = s => { G.state = s; $('shop').classList.toggle('on', s === 'shop'); $('hud').classList.toggle('on', s === 'play'); $('title').classList.toggle('on', s === 'title'); $('mapScreen').classList.toggle('on', s === 'map'); $('pause').classList.toggle('on', s === 'pause'); $('lmap').classList.toggle('on', s === 'lmap'); $('arsenal').classList.toggle('on', s === 'arsenal'); if (s !== 'play' && document.pointerLockElement) document.exitPointerLock(); };
   G.setState = setState;
   G.openMap = () => { G.ui.map.open(Geo.toLat(G.player.pos.z), Geo.toLon(G.player.pos.x)); setState('map'); };
   G.openLocal = () => { G.ui.openLocal(); setState('lmap'); };
@@ -145,10 +147,10 @@ async function boot() {
     if (G.state === 'map') { G.ui.map.render(renderer); return; }
     G.realTime = (G.realTime || 0) + raw;
     if (G.state === 'lmap') { G.ui.drawLocal(); return; }
-    if (G.state === 'pause' || G.state === 'arsenal') return;
+    if (G.state === 'pause' || G.state === 'arsenal' || G.state === 'shop') return;
     G.time += dt; const I = G.input; G.ui.poll();
     if (G.state === 'title') { I.mx = I.my = 0; I.lookX = dt * 0.12; I.lookY = (0.12 - G.player.camPitch) * dt; for (const k in I.hit) I.hit[k] = false; }
-    G.player.update(dt); G.weapons.update(dt); G.powers.update(dt); G.ents.update(dt); G.bases.update(dt); G.nav.update(dt); G.air.update(dt); G.events.update(dt); G.fauna.update(dt); G.wanted.update(dt); G.props.update(dt); Landmarks.update(dt);
+    G.player.update(dt); G.weapons.update(dt); G.powers.update(dt); G.ents.update(dt); G.bases.update(dt); G.nav.update(dt); G.air.update(dt); G.events.update(dt); G.fauna.update(dt); G.throwables.update(dt); G.shop.update(dt); G.wanted.update(dt); G.props.update(dt); Landmarks.update(dt);
     G.world.update(G.player.pos.x, G.player.pos.z, mobile ? 5 : 7); G.sky.cityGlow = City.inside(G.player.pos.x, G.player.pos.z) ? 1 : Geo.urban(G.player.pos.x, G.player.pos.z); G.sky.update(dt, camera); G.world.setLighting(G.sky.night, G.powers.blackoutT > 0); setVehicleLights(G.sky.night);
     G.fx.update(dt); G.vfx.update(dt); G.audio.frame(dt); if (G.state === 'play') G.ui.frame(dt);
     I.lookX = I.lookY = 0; for (const k in I.hit) I.hit[k] = false;

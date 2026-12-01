@@ -6,6 +6,7 @@ import { Geo } from './geo.js';
 import { makeRig, animateRig, setRigOpacity } from './rig.js';
 import { nearestWall } from './solid.js';
 import { Beam } from './vfx.js';
+import { outfitRig } from './shop.js';
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const V = () => new THREE.Vector3(), _a = V(), _b = V(), _c = V(), _d = V(), out = {}, hit = {}, _w = {};
@@ -18,7 +19,9 @@ export class Player {
     this.grounded = true; this.jumps = 0; this.coyote = 0; this.hp = 100; this.energy = 100; this.iframes = 0; this.invisible = false; this.dead = false;
     this.swing = null; this.zip = null; this.wall = null; this.wallT = 0; this.climbed = false; this.attackT = 0; this.combo = 0; this.comboT = 0; this.pending = null;
     this.dodgeT = 0; this.hurtT = 9; this.lookIdle = 0; this.fov = 62; this.anim = {}; this.punch = 0; this.side = 1; this.override = null; this.camT = V(); this.speed = 0; this.swims = false;
-    this.heroes = heroes; this.rigs = heroes.map(h => { const r = makeRig(h.look); r.root.rotation.order = 'YXZ'; r.root.visible = false; G.scene.add(r.root); return r; });
+    this.outfits = {}; this.ownedOutfits = new Set(); try { this.outfits = JSON.parse(localStorage.getItem('eh.outfits')) || {}; this.ownedOutfits = new Set(JSON.parse(localStorage.getItem('eh.ownedOutfits')) || []); } catch (e) { }
+    this.armor = 0;
+    this.heroes = heroes; this.rigs = heroes.map(h => { const r = this.outfits[h.id] && this.outfits[h.id] !== 'classic' ? outfitRig(h, this.outfits[h.id]) : makeRig(h.look); r.root.rotation.order = 'YXZ'; r.root.visible = false; G.scene.add(r.root); return r; });
     // the web line: a thin bright strand with a softer halo, drawn as a camera-facing ribbon so it stays crisp at any distance
     this.rope = { visible: false }; this.web = new Beam(G.scene, 'web', 16, 0.05, 0xcfd8d8, 0xffffff); this.web.visible = false; this.webHalo = new Beam(G.scene, 'web', 16, 0.16, 0x4a5050, 0x9aa4a4); this.webHalo.visible = false;
     this.hand = 1; this.webShoot = 1; this.lean = new THREE.Vector2(); this.ropePts = Array.from({ length: 16 }, () => V());
@@ -27,6 +30,15 @@ export class Player {
   setHero(i) {
     if (this.rig) this.rig.root.visible = false; this.heroIndex = i; this.hero = this.heroes[i]; this.rig = this.rigs[i]; this.rig.root.visible = this.mode === 'foot';
     this.web.mat.uniforms.uCol.value.set(this.hero.rope).multiplyScalar(0.8); this.endSwing(false); this.override = null; G.powers && G.powers.reset();
+  }
+  // outfits bought at the clothes shop
+  outfitId() { return this.outfits[this.hero.id] || 'classic'; }
+  ownsOutfit(id) { return id === 'classic' || this.ownedOutfits.has(id); }
+  buyOutfit(id) { this.ownedOutfits.add(id); try { localStorage.setItem('eh.ownedOutfits', JSON.stringify([...this.ownedOutfits])); } catch (e) { } }
+  wearOutfit(id) {
+    this.outfits[this.hero.id] = id; try { localStorage.setItem('eh.outfits', JSON.stringify(this.outfits)); } catch (e) { }
+    const i = this.heroIndex, old = this.rigs[i], r = outfitRig(this.hero, id); r.root.rotation.order = 'YXZ'; r.root.position.copy(old.root.position); r.root.rotation.y = old.root.rotation.y; G.scene.add(r.root);
+    G.scene.remove(old.root); for (const m of old.mats || []) m.dispose(); this.rigs[i] = r; this.rig = r; r.root.visible = this.mode === 'foot'; G.weapons.attachModel(G.weapons.current);
   }
   get eye() { return _d.copy(this.pos).setY(this.pos.y + 1.5); }
   teleport(x, z, y) { this.removeChute && this.canopy && this.removeChute(); this.pos.set(x, y ?? Math.max(Geo.height(x, z), 0) + 0.2, z); this.vel.set(0, 0, 0); this.endSwing(false); this.zip = null; if (this.car) this.exitCar(true); this.camT.copy(this.pos); }
@@ -38,7 +50,8 @@ export class Player {
     // in a vehicle the vehicle takes the hit, not you
     if (this.mode === 'car' && this.car && !this.car.dead) { this.car.damage(d * 1.1); G.ui.hurt(); return; }
     if (this.mode === 'air' && this.craft && !this.craft.dead) { G.air.hitCraft(this.craft, d); return; }
-    if (this.iframes > 0 || this.dead) return; this.hp -= d * (this.hero.armor || 1); this.hurtT = 0; G.ui.hurt(); G.audio.hit(this.pos);
+    if (this.iframes > 0 || this.dead) return;
+    if (this.armor > 0) { const a = Math.min(this.armor, d * 0.75); this.armor -= a; d -= a; } this.hp -= d * (this.hero.armor || 1); this.hurtT = 0; G.ui.hurt(); G.audio.hit(this.pos);
     if (this.hp <= 0) { this.dead = true; this.respawnT = 3.5; this.endSwing(false); if (this.car) this.exitCar(true); G.ui.toast('Knocked out', 'Getting back up…'); }
   }
   // ---------- parachute ----------
@@ -125,7 +138,7 @@ export class Player {
   }
   // ---------- aircraft ----------
   enterCraft(c) {
-    this.endSwing(false); this.mode = 'air'; this.craft = c; c.flown = this; c.parked = false; this.rig.root.visible = false; this.override = null; this.lookIdle = 9;
+    this.endSwing(false); this.mode = 'air'; this.craft = c; c.flown = this; c.parked = false; c.ai = null; c.q = null; c.gp = 0; this.rig.root.visible = false; this.override = null; this.lookIdle = 9;
     const T = c.T; G.wanted.crime(T.military ? 9 : 2.5); G.audio.door && G.audio.door(); this.removeChute();
     if (T.military && c.base && G.bases) G.bases.alarm(c.base);
     const keys = this.touchUI ? '' : T.heli ? 'Space climb · C descend · Shift boost · ' : 'Space throttle · C slow · Shift boost · ';
@@ -194,7 +207,8 @@ export class Player {
     if (this.pending) { this.pending.t -= dt; if (this.pending.t <= 0) this.resolveHit(); }
     if (!this.dead) {
       if (I.hit.melee || (I.hit.attack && !G.weapons.current)) this.attack();
-      if (I.hit.interact) { const ac = G.air && G.air.nearest(this.pos, 9); if (ac) { this.enterCraft(ac); return; } const c = this.nearestCar(); if (c) { this.enterCar(c); return; } }
+      if (I.hit.throw) G.throwables.throw(); if (I.hit.tcycle) G.throwables.cycle();
+      if (I.hit.interact) { const sh = G.shop && G.shop.near(this.pos); if (sh) { G.shop.open(sh); return; } const ac = G.air && G.air.nearest(this.pos, 9); if (ac) { this.enterCraft(ac); return; } const c = this.nearestCar(); if (c) { this.enterCar(c); return; } }
       if (I.hit.dodge && this.dodgeT <= 0 && !this.swing) { const d = wl > 0.1 ? wish : _b.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); this.dodgeT = 0.3; this.iframes = Math.max(this.iframes, 0.42); v.x = d.x * 19; v.z = d.z * 19; if (this.grounded) v.y = 2.5; G.audio.whoosh(0.7); }
       for (let i = 0; i < 3; i++) if (I.hit['p' + (i + 1)]) P.cast(i);
     }
@@ -341,10 +355,22 @@ export class Player {
   cockpitCam(dt) {
     const c = this.craft, cam = G.camera, T = c.T, I = G.input; this.cockYaw = clamp((this.cockYaw || 0) - I.lookX, -2.4, 2.4); this.cockPitch = clamp((this.cockPitch || 0) + I.lookY, -1, 1);
     c.root.updateMatrixWorld(true); cam.position.copy(_a.set(...T.eye)).applyMatrix4(c.root.matrixWorld);
-    c.root.getWorldQuaternion(cam.quaternion); cam.quaternion.multiply(_q.setFromEuler(_e.set(-this.cockPitch, Math.PI + this.cockYaw, 0, 'YXZ')));
+    cam.up.set(0, 1, 0); c.root.getWorldQuaternion(cam.quaternion); cam.quaternion.multiply(_q.setFromEuler(_e.set(-this.cockPitch, Math.PI + this.cockYaw, 0, 'YXZ')));
     if (T.heli) { cam.quaternion.multiply(_q.setFromEuler(_e.set(c.pitch * 0.5, 0, 0))); }
     G.shake = Math.max(0, (G.shake || 0) - dt * 2.2); if (G.shake > 0) cam.position.add(_a.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(G.shake * 0.15));
     const fov = clamp(70 + c.speed * 0.06 + (c.boosting ? 8 : 0), 70, 92); this.fov = damp(this.fov, fov, 4, dt); if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+  }
+  // chase camera for planes: sits behind and above along the plane's own axes, so it follows through loops and rolls
+  planeCam(dt) {
+    const c = this.craft, cam = G.camera, fw = _b.set(0, 0, 1).applyQuaternion(c.root.quaternion), up = _c.set(0, 1, 0).applyQuaternion(c.root.quaternion), dist = c.T.cam + Math.min(8, c.speed * 0.04);
+    const want = _a.copy(c.pos).addScaledVector(fw, -dist).addScaledVector(up, dist * 0.24);
+    if (!this.acam) { this.acam = want.clone(); this.aup = up.clone(); }
+    this.acam.lerp(want, 1 - Math.exp(-6 * dt)); this.aup.lerp(up, 1 - Math.exp(-4 * dt)).normalize();
+    const g = G.world.groundAt(this.acam.x, this.acam.z) + 1.5; if (this.acam.y < g) this.acam.y = g;
+    cam.position.copy(this.acam); cam.up.copy(this.aup); cam.lookAt(_d.copy(c.pos).addScaledVector(fw, 30));
+    G.shake = Math.max(0, (G.shake || 0) - dt * 2.2); if (G.shake > 0) cam.position.add(_a.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(G.shake * 0.7));
+    this.camYaw = c.yaw + Math.PI; this.camPitch = 0.15;
+    const fov = clamp(64 + c.speed * 0.08 + (c.boosting ? 10 : 0), 64, 96); this.fov = damp(this.fov, fov, 4, dt); if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
   }
   updateCamera(dt) {
     if (G.debugCam) { const c = G.debugCam; G.camera.position.set(c[0], c[1], c[2]); G.camera.lookAt(c[3], c[4], c[5]); return; }
@@ -360,6 +386,8 @@ export class Player {
     const right = _d.set(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw)), pivot = _c.copy(this.camT).addScaledVector(right, this.shoulder);
     if (air && this.cockpit && this.craft && !this.craft.dead) return this.cockpitCam(dt);
     if (this.craft) this.craft.root.visible = true;
+    if (air && this.craft && !this.craft.T.heli && this.lookIdle > 0.8 && !this.craft.dead) return this.planeCam(dt);
+    cam.up.set(0, 1, 0); this.acam = null;
     let dist = air ? (this.craft ? this.craft.T.cam : 17) + Math.min(10, sp * 0.06) : car ? 8.2 + Math.min(5, sp * 0.07) : lerp(5 + Math.min(5, sp * 0.07), w && w.zoom ? 0.6 : 2.4, aim);
     const r0 = pivot.clone(); G.world.raycast(r0, dir, dist + 0.4, hit); if (hit.hit) dist = Math.max(0.7, hit.t - 0.4);
     this.camDist = damp(this.camDist || dist, dist, dist < (this.camDist || 99) ? 30 : 6, dt);

@@ -9,9 +9,9 @@ import { WEAPONS, BY_ID, DEFAULT_LOADOUT } from './weapons.js';
 
 const $ = id => document.getElementById(id);
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'dn', ArrowDown: 'dn', KeyA: 'lf', ArrowLeft: 'lf', KeyD: 'rt', ArrowRight: 'rt', Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint',
-  KeyE: 'traverse', KeyQ: 'p1', KeyR: 'p2', KeyX: 'p3', KeyC: 'dodge', KeyF: 'interact', Enter: 'interact', KeyV: 'melee', KeyT: 'reload' };
+  KeyE: 'traverse', KeyQ: 'p1', KeyR: 'p2', KeyX: 'p3', KeyC: 'dodge', KeyF: 'interact', Enter: 'interact', KeyV: 'melee', KeyT: 'reload', KeyG: 'throw', KeyB: 'tcycle' };
 const SLOTKEYS = { Digit0: 0, Backquote: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5 };
-const HELP = [['Fly (jets, helicopters)', 'Space / C throttle or climb · Shift BOOST · Q missile · R flares · V cockpit view · F bail out'], ['Move', 'W A S D · left stick'], ['Look', 'Mouse · drag right side'], ['Jump / double jump', 'Space · JUMP'], ['Sprint', 'Shift · push stick fully'],
+const HELP = [['Throw grenade / Molotov', 'G throw · B switch · THROW (hold to switch)'], ['Shops', 'Walk to a gun or clothes shop door · F'], ['Fly (jets, helicopters)', 'Space / C throttle or climb · stick back to climb, hold for a loop · hold left/right to barrel roll · FIRE guns · Q lock-on missile · Shift BOOST · R flares · V cockpit · F bail out'], ['Move', 'W A S D · left stick'], ['Look', 'Mouse · drag right side'], ['Jump / double jump', 'Space · JUMP'], ['Sprint', 'Shift · push stick fully'],
   ['Swing / traverse (hold)', 'E · HOLD'], ['Change direction mid-swing', 'Steer hard, or tap E again'], ['Swing jump', 'Space while swinging'], ['Web wings (Vesper)', 'Hold Space while falling'],
   ['Fire', 'Left mouse · FIRE'], ['Aim / scope', 'Right mouse · AIM'], ['Choose weapon', '1–5, 0 fists, scroll · GUN'], ['Reload', 'T (automatic when empty)'], ['Melee', 'V · HIT'], ['Arsenal', 'Tab · hold GUN'],
   ['Dodge', 'C · DODGE'], ['Powers', 'Q · R · X'], ['Enter / leave car', 'F · CAR'], ['Wall-run / climb', 'Run or jump into a wall and keep pushing'], ['Switch hero', 'Z · ⇄'], ['World map', 'M · 🌍'], ['Where am I (local map)', 'N · tap the minimap'], ['Pause', 'Esc · Ⅱ']];
@@ -96,6 +96,11 @@ export class UI {
     const hold = (el, k) => { el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('dn'); press(k, true); el.setPointerCapture(e.pointerId); }); const up = () => { el.classList.remove('dn'); press(k, false); }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); };
     hold($('t-jump'), 'jump'); hold($('t-trav'), 'traverse'); hold($('t-atk'), 'melee'); hold($('t-dodge'), 'dodge'); hold($('t-use'), 'interact'); hold($('t-fire'), 'attack'); hold($('t-boost'), 'sprint'); hold($('t-msl'), 'p1'); hold($('t-flare'), 'p2'); hold($('t-view'), 'melee');
     $('t-aim').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.touchAim = !this.touchAim; $('t-aim').classList.toggle('on', this.touchAim); press('aim', this.touchAim); });
+    { const b = $('t-throw'); let tm = null; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('dn'); tm = setTimeout(() => { tm = null; G.throwables.cycle(); }, 450); });
+      b.addEventListener('pointerup', () => { b.classList.remove('dn'); if (tm) { clearTimeout(tm); tm = null; press('throw', true); press('throw', false); } }); b.addEventListener('pointercancel', () => { b.classList.remove('dn'); if (tm) clearTimeout(tm); tm = null; }); }
+    $('shop-close').onclick = () => G.shop.close();
+    $('p-assist').onclick = () => { G.settings.assist = !G.settings.assist; $('p-assist').textContent = 'Aim assist: ' + (G.settings.assist ? 'On' : 'Off'); try { localStorage.setItem('eh.settings', JSON.stringify(G.settings)); } catch (e) { } };
+    $('p-assist').textContent = 'Aim assist: ' + (G.settings && G.settings.assist === false ? 'Off' : 'On');
     // GUN: tap to cycle weapons, hold to open the arsenal
     { const b = $('t-wpn'); let t = 0, tm = null; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); t = performance.now(); tm = setTimeout(() => { tm = null; this.openArsenal(); }, 550); });
       b.addEventListener('pointerup', () => { if (tm) { clearTimeout(tm); tm = null; G.weapons && G.weapons.cycle(1); } }); b.addEventListener('pointercancel', () => { if (tm) clearTimeout(tm); tm = null; }); }
@@ -140,9 +145,10 @@ export class UI {
     $('arsSlots').innerHTML = lo.map((id, i) => `<button class="glass ${this.arsSel === i + 1 ? 'sel' : ''}" data-s="${i + 1}"><small>Slot ${i + 1}</small>${BY_ID[id].name}</button>`).join('');
     $('arsSlots').onclick = e => { const b = e.target.closest('button'); if (b) { this.arsSel = +b.dataset.s; this.renderArsenal(); } };
     const bar = (v, m) => `<u><s style="width:${Math.round(Math.min(1, v / m) * 100)}%"></s></u>`;
-    $('arsGrid').innerHTML = WEAPONS.map(w => `<button class="wcard glass ${lo.includes(w.id) ? 'in' : ''}" data-w="${w.id}"><b>${w.name}</b><i>${w.blurb}</i><div class="st"><span>Damage</span>${bar(w.dmg * (w.pellets || 1), 240)}<span>Fire rate</span>${bar(w.rate, 28)}<span>Firepower</span>${bar(dps(w), 600)}<span>Range</span>${bar(rng(w), 500)}</div></button>`).join('');
-    $('arsGrid').onclick = e => { const b = e.target.closest('.wcard'); if (!b) return; const lo2 = W.loadout.slice(), id = b.dataset.w, at = lo2.indexOf(id); if (at >= 0) lo2[at] = lo2[this.arsSel - 1]; lo2[this.arsSel - 1] = id; W.setLoadout(lo2); this.arsSel = this.arsSel % 5 + 1; this.renderArsenal(); };
+    $('arsGrid').innerHTML = WEAPONS.map(w => `<button class="wcard glass ${lo.includes(w.id) ? 'in' : ''} ${W.owns(w.id) ? '' : 'locked'}" data-w="${w.id}"><b>${w.name}${W.owns(w.id) ? '' : ' 🔒'}</b>${W.owns(w.id) ? '' : `<small>$${w.price.toLocaleString()} at a gun shop</small>`}<i>${w.blurb}</i><div class="st"><span>Damage</span>${bar(w.dmg * (w.pellets || 1), 240)}<span>Fire rate</span>${bar(w.rate, 28)}<span>Firepower</span>${bar(dps(w), 600)}<span>Range</span>${bar(rng(w), 500)}</div></button>`).join('');
+    $('arsGrid').onclick = e => { const b = e.target.closest('.wcard'); if (!b) return; if (!W.owns(b.dataset.w)) { this.toast('Locked', 'Buy it at a gun shop (red $ on your radar)'); return; } const lo2 = W.loadout.slice(), id = b.dataset.w, at = lo2.indexOf(id); if (at >= 0) lo2[at] = lo2[this.arsSel - 1]; lo2[this.arsSel - 1] = id; W.setLoadout(lo2); this.arsSel = this.arsSel % 5 + 1; this.renderArsenal(); };
   }
+  flashbang() { const h = $('flashOv'); h.style.transition = 'none'; h.style.opacity = 1; requestAnimationFrame(() => { h.style.transition = 'opacity 2.5s ease-in'; h.style.opacity = 0; }); }
   hurt() { const h = $('hurt'); h.style.opacity = 1; clearTimeout(this.hT); this.hT = setTimeout(() => h.style.opacity = 0, 180); }
   poll() {
     const I = G.input, k = this.keys; let mx = (k.rt ? 1 : 0) - (k.lf ? 1 : 0), my = (k.up ? 1 : 0) - (k.dn ? 1 : 0);
@@ -169,14 +175,15 @@ export class UI {
       if (cw) { $('wammo').innerHTML = W.reloadT > 0 ? 'Reloading' : `${W.ammo[cw.id]}<small> / ${cw.mag}</small>`; $('wrl').style.width = (W.reloadT > 0 ? (1 - W.reloadT / cw.reload) * 100 : cw.charge ? Math.min(1, W.chargeT / cw.charge) * 100 : 0) + '%'; }
     }
     if (G.events) $('cash').textContent = '$' + Math.round(G.events.cash).toLocaleString();
-    $('hp').firstChild.style.width = clamp(p.hp, 0, 100) + '%'; $('en').firstChild.style.width = p.energy + '%';
+    $('hp').firstChild.style.width = clamp(p.hp, 0, 100) + '%'; $('ar').style.display = p.armor > 0 ? 'block' : 'none'; $('ar').firstChild.style.width = clamp(p.armor, 0, 100) + '%'; $('en').firstChild.style.width = p.energy + '%';
     p.hero.powers.forEach((d, i) => { const c = G.powers.cd[i]; this.pw[i].lastChild.style.height = (c > 0 ? c / d.cd * 100 : p.energy < d.cost ? 100 : 0) + '%'; });
     if (p.mode === 'air') this.flightHud();
+    if (this.tAcc >= 0.2 && G.throwables) { const l = G.throwables.label(); if ($('t-throw').textContent !== l) $('t-throw').textContent = l; $('thr').textContent = l + '  G'; }
     if (this.tAcc < 0.2) return; this.tAcc = 0;
     const st = $('stars'); for (let i = 0; i < 6; i++) st.children[i].className = i < w.level ? (i === 5 ? 'on six' : 'on') : ''; st.className = w.state === 'search' ? 'search' : ''; st.style.display = w.level ? 'flex' : 'none';
     const air = p.mode === 'air', car = p.mode === 'car'; document.body.classList.toggle('flying', air && !!p.craft); $('speedo').style.display = car || air ? 'block' : 'none'; if (car) $('speedo').firstChild.textContent = Math.round(Math.abs(p.car.vf) * 3.6); else if (air && p.craft) $('speedo').firstChild.textContent = Math.round(p.craft.speed * 3.6) + ' · ' + Math.round(p.craft.pos.y - G.world.groundAt(p.craft.pos.x, p.craft.pos.z)) + 'm';
-    const plane = p.mode === 'foot' && G.air && G.air.nearest(p.pos, 9), near = !car && !air && (plane || p.nearestCar()), pr = $('prompt'); $('t-use').style.display = (near || car || air) ? 'grid' : 'none'; $('t-use').textContent = car || air ? 'EXIT' : plane ? 'FLY' : 'CAR';
-    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out    V · Cockpit view    Shift · Boost' + (p.craft && p.craft.T.cannon ? '    Q · Missile    R · Flares' : '') : car ? 'F · Leave car    E · Leap out' : plane ? 'F · Steal aircraft' : 'F · Drive';
+    const shop = p.mode === 'foot' && G.shop && G.shop.near(p.pos), plane = p.mode === 'foot' && G.air && G.air.nearest(p.pos, 9), near = !car && !air && (shop || plane || p.nearestCar()), pr = $('prompt'); $('t-use').style.display = (near || car || air) ? 'grid' : 'none'; $('t-use').textContent = car || air ? 'EXIT' : shop ? 'SHOP' : plane ? 'FLY' : 'CAR';
+    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out    V · Cockpit view    Shift · Boost' + (p.craft && p.craft.T.cannon ? '    Q · Missile    R · Flares' : '') : car ? 'F · Leave car    E · Leap out' : shop ? `F · Enter ${shop.kind === 'gun' ? 'gun' : 'clothes'} shop` : plane ? 'F · Steal aircraft' : 'F · Drive';
     const lat = Geo.toLat(p.pos.z), lon = Geo.toLon(p.pos.x), nc = Geo.nearestCity(lat, lon), c = nc.city, sea = Geo.land(lat, lon) < 0.5;
     const inCity = c && nc.km < Geo.cityRadiusKm(c[3]);
     const real = City.inside(p.pos.x, p.pos.z), street = real ? City.roadName(p.pos.x, p.pos.z) : '', lm = Landmarks.nearest(p.pos.x, p.pos.z, 160);
@@ -196,7 +203,7 @@ export class UI {
     x.strokeStyle = green; x.fillStyle = green; x.lineWidth = 2; x.font = '700 13px system-ui'; x.textAlign = 'center';
     if (aimP) { const [a, b] = aimP; x.beginPath(); x.arc(a, b, 16, 0, 7); x.moveTo(a - 28, b); x.lineTo(a - 18, b); x.moveTo(a + 18, b); x.lineTo(a + 28, b); x.moveTo(a, b - 28); x.lineTo(a, b - 18); x.stroke(); x.beginPath(); x.arc(a, b, 2, 0, 7); x.fill(); }
     if (p.cockpit && !c.T.heli) { // artificial horizon
-      x.save(); x.translate(W / 2, H / 2); x.rotate(c.roll); const py = c.pitch * H * 0.6; x.beginPath(); x.moveTo(-W * 0.22, py); x.lineTo(-60, py); x.moveTo(60, py); x.lineTo(W * 0.22, py); x.stroke();
+      x.save(); x.translate(W / 2, H / 2); x.rotate(-c.roll); const py = c.pitch * H * 0.6; x.beginPath(); x.moveTo(-W * 0.22, py); x.lineTo(-60, py); x.moveTo(60, py); x.lineTo(W * 0.22, py); x.stroke();
       for (const k of [-2, -1, 1, 2]) { const yy = py + k * H * 0.6 * 0.17; x.globalAlpha = 0.6; x.beginPath(); x.moveTo(-70, yy); x.lineTo(-35, yy); x.moveTo(35, yy); x.lineTo(70, yy); x.stroke(); x.fillText((-k * 10) + '', -86, yy + 4); } x.restore(); x.globalAlpha = 1; }
     const agl = Math.round(c.pos.y - G.world.groundAt(c.pos.x, c.pos.z)), bx = W / 2;
     x.font = '700 15px system-ui'; x.textAlign = 'right'; x.fillText(Math.round(c.speed * 3.6) + ' km/h', bx - 150, H * 0.62); x.textAlign = 'left'; x.fillText(agl + ' m', bx + 150, H * 0.62);
@@ -253,6 +260,9 @@ export class UI {
         if (off) { let a = a0, c = c0; if (round) [a, c] = pin(a0, c0, 12); else { const dx = a0 - W / 2, dz = c0 - H / 2, s2 = Math.min((W / 2 - 40) / Math.abs(dx || 1), (H / 2 - 40) / Math.abs(dz || 1)); a = W / 2 + dx * s2; c = H / 2 + dz * s2; }
           x.fillStyle = '#5ac8ff'; x.strokeStyle = '#000'; x.lineWidth = 2; x.beginPath(); x.arc(a, c, 9, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#000'; x.font = '900 11px system-ui'; x.textAlign = 'center'; x.fillText('✈', a, c + 4);
           const km = na.d / 1000, lbl = (round ? '' : na.name + ' · ') + (km < 10 ? km.toFixed(1) : Math.round(km)) + ' km'; x.font = round ? '700 10px system-ui' : '600 13px system-ui'; x.lineWidth = 3; if (!round) x.textAlign = a < W * 0.3 ? 'left' : a > W * 0.7 ? 'right' : 'center'; const lx = !round && a < W * 0.3 ? a - 9 : !round && a > W * 0.7 ? a + 9 : a; x.strokeStyle = 'rgba(0,0,0,.75)'; x.strokeText(lbl, lx, c - 13); x.fillStyle = '#bfe8ff'; x.fillText(lbl, lx, c - 13); x.textAlign = 'center'; } } }
+    if (G.shop) for (const m of G.shop.markers()) { let [a, c] = T(m.x, m.z); if (round) { const dd = Math.hypot(a - W / 2, c - H / 2); if (dd > W / 2 - 10) { a = W / 2 + (a - W / 2) / dd * (W / 2 - 10); c = H / 2 + (c - H / 2) / dd * (W / 2 - 10); } }
+      x.fillStyle = m.kind === 'gun' ? '#ff4a3a' : '#c05aff'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, c, 8, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.font = '900 10px system-ui'; x.textAlign = 'center'; x.fillText(m.kind === 'gun' ? '$' : '👕', a, c + 4);
+      if (!round) { x.font = '600 13px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; const nm = m.kind === 'gun' ? 'Gun shop' : 'Clothes shop'; x.strokeText(nm, a, c - 13); x.fillStyle = '#fff'; x.fillText(nm, a, c - 13); } }
     if (G.events) for (const e of G.events.markers()) { const [a0, c0] = T(e.x, e.z); let a = a0, c = c0; if (round) { const dd = Math.hypot(a - W / 2, c - H / 2); if (dd > W / 2 - 10) { a = W / 2 + (a - W / 2) / dd * (W / 2 - 10); c = H / 2 + (c - H / 2) / dd * (W / 2 - 10); } }
       x.fillStyle = '#ff3a4a'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, c, 7 + Math.sin((G.realTime || 0) * 6) * 1.5, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.font = '900 11px system-ui'; x.textAlign = 'center'; x.fillText('!', a, c + 4);
       if (!round) { x.font = '600 13px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(e.title, a, c - 13); x.fillStyle = '#ffb0b8'; x.fillText(e.title, a, c - 13); } }
