@@ -13,7 +13,7 @@ const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'dn', ArrowDown: 'dn', KeyA: 'lf
 const SLOTKEYS = { Digit0: 0, Backquote: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5 };
 const HELP = [['Throw grenade / Molotov', 'G throw · B switch · THROW (hold to switch)'], ['Shops', 'Walk to a gun or clothes shop door · F'], ['Fly (jets, helicopters)', 'Space / C throttle or climb · stick back to climb, hold for a loop · hold left/right to barrel roll · FIRE guns · Q lock-on missile · Shift BOOST · R flares · V cockpit · F bail out'], ['Move', 'W A S D · left stick'], ['Look', 'Mouse · drag right side'], ['Jump / double jump', 'Space · JUMP'], ['Sprint', 'Shift · push stick fully'],
   ['Swing / traverse (hold)', 'E · HOLD'], ['Change direction mid-swing', 'Steer hard, or tap E again'], ['Swing jump', 'Space while swinging'], ['Web wings (Vesper)', 'Hold Space while falling'],
-  ['Fire', 'Left mouse · FIRE'], ['Aim / scope', 'Right mouse · AIM'], ['Choose weapon', '1–5, 0 fists, scroll · GUN'], ['Reload', 'T (automatic when empty)'], ['Melee', 'V · HIT'], ['Arsenal', 'Tab · hold GUN'],
+  ['Fire', 'Left mouse · FIRE'], ['Aim / scope', 'Right mouse (first person) · scroll = zoom · hold Shift = hold breath · use the drop marks for range'], ['Choose weapon', '1–5, 0 fists, scroll · GUN'], ['Reload', 'T (automatic when empty)'], ['Melee', 'V · HIT'], ['Arsenal', 'Tab · hold GUN'],
   ['Dodge', 'C · DODGE'], ['Powers', 'Q · R · X'], ['Enter / leave car', 'F · CAR'], ['Wall-run / climb', 'Run or jump into a wall and keep pushing'], ['Switch hero', 'Z · ⇄'], ['World map', 'M · 🌍'], ['Where am I (local map)', 'N · tap the minimap'], ['Pause', 'Esc · Ⅱ']];
 
 export class UI {
@@ -45,12 +45,12 @@ export class UI {
       if (e.button === 0) press('attack', true); if (e.button === 2) press('aim', true); this.drag = true;
     });
     addEventListener('pointerup', e => { if (!this.touchEvents && e.pointerId === this.lookId) this.lookId = -1; if (e.pointerType !== 'touch') { if (e.button === 0) press('attack', false); if (e.button === 2) press('aim', false); this.drag = false; } });
-    addEventListener('wheel', e => { if (G.state === 'play' && G.weapons && Math.abs(e.deltaY) > 4) { const now = performance.now(); if (now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.cycle(e.deltaY > 0 ? 1 : -1); } } }, { passive: true });
+    addEventListener('wheel', e => { if (G.state === 'play' && G.weapons && G.player && G.player.fps && G.weapons.current && G.weapons.current.zooms) { const now = performance.now(); if (Math.abs(e.deltaY) > 4 && now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.zoomStep(e.deltaY > 0 ? -1 : 1); } return; } if (G.state === 'play' && G.weapons && Math.abs(e.deltaY) > 4) { const now = performance.now(); if (now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.cycle(e.deltaY > 0 ? 1 : -1); } } }, { passive: true });
     addEventListener('pointercancel', e => { if (!this.touchEvents && e.pointerId === this.lookId) this.lookId = -1; });
     addEventListener('pointermove', e => {
       if (G.state !== 'play') return;
       if (e.pointerType !== 'mouse') { if (!this.touchEvents && e.pointerId === this.lookId) { I.lookX += (e.clientX - this.lx) * 0.0052; I.lookY += (e.clientY - this.ly) * 0.0042; this.lx = e.clientX; this.ly = e.clientY; } return; }
-      if (document.pointerLockElement === cv || this.drag) { I.lookX += e.movementX * 0.0024; I.lookY += e.movementY * 0.0021; }
+      if (document.pointerLockElement === cv || this.drag) { const k = G.player && G.player.fps ? Math.max(0.06, G.camera.fov / 72) * 0.85 : 1; I.lookX += e.movementX * 0.0024 * k; I.lookY += e.movementY * 0.0021 * k; }
     });
     // virtual stick appears wherever the left thumb lands
     // movement stick: any touch that starts on the left half of the screen (and not on a button) drives it,
@@ -149,6 +149,40 @@ export class UI {
     $('arsGrid').onclick = e => { const b = e.target.closest('.wcard'); if (!b) return; if (!W.owns(b.dataset.w)) { this.toast('Locked', 'Buy it at a gun shop (red $ on your radar)'); return; } const lo2 = W.loadout.slice(), id = b.dataset.w, at = lo2.indexOf(id); if (at >= 0) lo2[at] = lo2[this.arsSel - 1]; lo2[this.arsSel - 1] = id; W.setLoadout(lo2); this.arsSel = this.arsSel % 5 + 1; this.renderArsenal(); };
   }
   flashbang() { const h = $('flashOv'); h.style.transition = 'none'; h.style.opacity = 1; requestAnimationFrame(() => { h.style.transition = 'opacity 2.5s ease-in'; h.style.opacity = 0; }); }
+  // hit read-out under the crosshair: HEADSHOT · 412 m
+  snipe(text, big) { const e = $('snipe'); e.textContent = text; e.className = big ? 'big' : ''; e.style.transition = 'none'; e.style.opacity = 1; e.style.transform = 'translate(-50%,0) scale(1.15)'; requestAnimationFrame(() => { e.style.transition = 'opacity 1.6s ease-in 0.6s, transform .25s'; e.style.opacity = 0; e.style.transform = 'translate(-50%,0) scale(1)'; }); }
+  // the rifle scope: black tube, tinted lens, fine crosshair with heavy posts, mil-dots, bullet-drop marks labelled in
+  // metres (accurate for this rifle: zeroed at 100 m), live rangefinder, zoom, breath meter
+  scope(w) {
+    const cv = $('scopeC'), d = Math.min(2, devicePixelRatio || 1), Wd = innerWidth, H = innerHeight; if (cv.width !== (Wd * d | 0) || cv.height !== (H * d | 0)) { cv.width = Wd * d | 0; cv.height = H * d | 0; }
+    const x = cv.getContext('2d'), W = G.weapons, cam = G.camera; x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, Wd, H);
+    const cx = Wd / 2, cy = H / 2, R = Math.min(Wd, H) * 0.47, ppm = (H / 2) / Math.tan(cam.fov * Math.PI / 360) * 1e-3;
+    // lens: slight vignette and a cool tint at the rim
+    const lg = x.createRadialGradient(cx, cy, R * 0.55, cx, cy, R); lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(0.85, 'rgba(10,20,30,0.25)'); lg.addColorStop(1, 'rgba(0,0,0,0.85)'); x.fillStyle = lg; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill();
+    // the tube
+    x.fillStyle = '#000'; x.beginPath(); x.rect(0, 0, Wd, H); x.arc(cx, cy, R, 0, Math.PI * 2, true); x.fill(); x.strokeStyle = 'rgba(40,46,52,0.9)'; x.lineWidth = 6; x.beginPath(); x.arc(cx, cy, R + 3, 0, 7); x.stroke();
+    // crosshair: heavy posts outside, hairlines inside
+    x.fillStyle = '#050505'; const post = 5, gap = R * 0.28; x.fillRect(cx - R, cy - post / 2, R - gap, post); x.fillRect(cx + gap, cy - post / 2, R - gap, post); x.fillRect(cx - post / 2, cy + gap, post, R - gap); x.fillRect(cx - post / 2, cy - R, post, R - gap);
+    x.strokeStyle = '#050505'; x.lineWidth = 0.9; x.beginPath(); x.moveTo(cx - gap, cy); x.lineTo(cx + gap, cy); x.moveTo(cx, cy - gap); x.lineTo(cx, cy + gap); x.stroke();
+    // mil-dots, 1 mrad apart
+    x.fillStyle = '#050505'; for (let i = 1; i * ppm < gap; i++) for (const [a, b] of [[i, 0], [-i, 0], [0, -i]]) { x.beginPath(); x.arc(cx + a * ppm, cy + b * ppm, 2, 0, 7); x.fill(); }
+    // bullet-drop marks below the centre, labelled with the range they are for; the one for the current range glows
+    const rng = W.scopeRange || 0; let bestD = 0, bd = 1e9; const marks = [200, 300, 400, 500, 600, 700, 800, 900, 1000];
+    for (const D of marks) if (Math.abs(D - rng) < bd) { bd = Math.abs(D - rng); bestD = D; }
+    x.font = '700 11px ui-monospace, monospace'; x.textAlign = 'left'; x.textBaseline = 'middle';
+    let lastY = cy; for (const D of marks) { const y = cy + W.dropAt(w, D) / D * 1000 * ppm; if (y > cy + R - 12) break; const on = D === bestD && rng > 150, wd = D % 200 === 0 ? 14 : 8;
+      x.fillStyle = on ? '#ff3a2a' : '#050505'; x.fillRect(cx - wd, y - 1, wd * 2, 2); if (y - cy > 7 && (y - lastY > 12 || on)) { lastY = y; x.fillStyle = on ? '#ff3a2a' : 'rgba(5,5,5,.85)'; x.fillText(D + '', cx + wd + 4, y); } }
+    // centre dot turns red on a target
+    x.fillStyle = W.scopeTarget ? 'rgba(255,40,40,.75)' : 'rgba(255,70,60,.6)'; x.beginPath(); x.arc(cx, cy, 1.1, 0, 7); x.fill();
+    // read-outs under the lens
+    const by = cy + R * 0.62; x.textAlign = 'center'; x.font = '800 15px ui-monospace, monospace'; x.fillStyle = W.scopeTarget ? '#ff6a5a' : 'rgba(180,255,200,0.95)'; x.shadowColor = '#000'; x.shadowBlur = 4;
+    x.fillText(rng ? `RNG ${Math.round(rng)} m` + (W.scopeTarget ? '  ·  TARGET' : '') : 'RNG ----', cx, by);
+    x.font = '700 11px ui-monospace, monospace'; x.fillStyle = 'rgba(220,240,230,0.85)'; x.fillText(`${W.zoomLvl || w.zoom}×  ·  ZERO 100 m  ·  scroll to zoom`, cx, by + 18);
+    const bw = 120; x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(cx - bw / 2, by + 30, bw, 5); x.fillStyle = W.steady ? '#7dffb0' : W.breath < 0.25 ? '#ff6a5a' : 'rgba(200,230,255,.8)'; x.fillRect(cx - bw / 2, by + 30, bw * (W.breath ?? 1), 5);
+    x.fillText(W.steady ? 'HOLDING BREATH' : 'SHIFT · HOLD BREATH', cx, by + 46);
+    if (W.reloadT > 0) { x.font = '800 14px system-ui'; x.fillStyle = '#ffd24a'; x.fillText('RELOADING', cx, cy - R * 0.55); } else { x.font = '700 12px ui-monospace, monospace'; x.fillStyle = 'rgba(220,240,230,.8)'; x.textAlign = 'left'; x.fillText(`${W.ammo[w.id]} / ${w.mag}`, cx - R * 0.55, cy - R * 0.5); }
+    x.shadowBlur = 0;
+  }
   hurt() { const h = $('hurt'); h.style.opacity = 1; clearTimeout(this.hT); this.hT = setTimeout(() => h.style.opacity = 0, 180); }
   poll() {
     const I = G.input, k = this.keys; let mx = (k.rt ? 1 : 0) - (k.lf ? 1 : 0), my = (k.up ? 1 : 0) - (k.dn ? 1 : 0);
@@ -168,8 +202,8 @@ export class UI {
     const p = G.player, w = G.wanted; this.tAcc += dt;
     const W = G.weapons, cw = W && W.current;
     if (W) {
-      const scoped = cw && cw.zoom && W.aimK > 0.8 && p.mode === 'foot';
-      $('scope').style.display = scoped ? 'block' : 'none'; $('cross').style.display = cw ? 'none' : ''; const xh = $('xhair'); xh.style.display = cw && !scoped ? 'block' : 'none';
+      const scoped = cw && cw.zoom && p.fps && p.mode === 'foot' && !W.bcam; document.body.classList.toggle('scoped', !!scoped); document.body.classList.toggle('bcam', !!W.bcam);
+      $('scope').style.display = 'none'; $('scopeC').style.display = scoped ? 'block' : 'none'; if (scoped) this.scope(cw); $('cross').style.display = cw ? 'none' : ''; const xh = $('xhair'); xh.style.display = cw && !scoped ? 'block' : 'none';
       if (cw) { const g = 4 + (cw.spread[0] * (1 - W.aimK) + cw.spread[1] * W.aimK + W.bloom * 0.03) * 380; const [a, b2, c2, d2] = xh.children; a.style.top = (-g - 9) + 'px'; b2.style.top = g + 'px'; c2.style.left = (-g - 9) + 'px'; d2.style.left = g + 'px'; }
       $('wpn').style.display = cw ? 'block' : 'none';
       if (cw) { $('wammo').innerHTML = W.reloadT > 0 ? 'Reloading' : `${W.ammo[cw.id]}<small> / ${cw.mag}</small>`; $('wrl').style.width = (W.reloadT > 0 ? (1 - W.reloadT / cw.reload) * 100 : cw.charge ? Math.min(1, W.chargeT / cw.charge) * 100 : 0) + '%'; }

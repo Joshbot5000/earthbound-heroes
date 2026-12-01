@@ -142,7 +142,7 @@ async function boot() {
   let last = performance.now(), acc = 0, frames = 0, dynT = 0, lowN = 0, highN = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    const raw = (now - last) / 1000; last = now; const dt = Math.min(0.05, raw);
+    const raw = (now - last) / 1000; last = now; G.rawDt = Math.min(0.05, raw); const dt = G.rawDt * (G.timeScale || 1);
     if (pendingResize) { pendingResize = false; resize(); }
     if (G.state === 'map') { G.ui.map.render(renderer); return; }
     G.realTime = (G.realTime || 0) + raw;

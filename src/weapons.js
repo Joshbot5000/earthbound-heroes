@@ -13,7 +13,7 @@ export const WEAPONS = [
   { id: 'rifle', name: 'Assault Rifle', kind: 'hit', auto: true, dmg: 21, rate: 10, mag: 30, reload: 1.9, spread: [0.03, 0.007], range: 220, recoil: 0.013, knock: 1.5, sound: 'rifle', blurb: 'All-rounder with real reach.' },
   { id: 'shotgun', name: 'Pump Shotgun', kind: 'hit', auto: false, dmg: 14, pellets: 9, rate: 1.3, mag: 8, reload: 2.6, spread: [0.075, 0.06], range: 55, recoil: 0.06, knock: 9, sound: 'shotgun', blurb: 'Clears a room. Sends people flying.' },
   { id: 'minigun', name: 'Minigun', kind: 'hit', auto: true, dmg: 14, rate: 28, mag: 400, reload: 4, spread: [0.045, 0.03], range: 180, recoil: 0.004, knock: 2.5, spin: 0.55, heavy: 0.62, sound: 'minigun', blurb: 'Spins up, then shreds cars.' },
-  { id: 'sniper', price: 4000, name: 'Sniper Rifle', kind: 'hit', auto: false, dmg: 160, rate: 0.9, mag: 5, reload: 2.6, spread: [0.06, 0.0004], range: 600, recoil: 0.09, knock: 7, pierce: 3, zoom: 14, sound: 'sniper', blurb: 'Aim to scope in. Pierces three targets.' },
+  { id: 'sniper', price: 4000, name: 'Sniper Rifle', kind: 'hit', auto: false, dmg: 160, rate: 0.9, mag: 5, reload: 2.6, spread: [0.06, 0.0004], range: 1100, recoil: 0.09, knock: 7, pierce: 3, zoom: 8, zooms: [4, 8, 14], ballistic: 880, sound: 'sniper', blurb: 'Aim to scope in. Pierces three targets.' },
   { id: 'rocket', name: 'Rocket Launcher', kind: 'rocket', auto: false, dmg: 170, rate: 1.1, mag: 3, reload: 2.2, spread: [0.01, 0.002], speed: 75, blast: 9, recoil: 0.08, sound: 'rocket', blurb: 'One rocket, one very bad day.' },
   { id: 'swarm', price: 9000, name: 'Swarm Launcher', kind: 'swarm', auto: false, dmg: 95, rate: 0.9, mag: 3, reload: 2.6, spread: [0.2, 0.15], speed: 55, blast: 6, recoil: 0.05, sound: 'rocket', blurb: 'Four homing missiles lock onto cars, enemies and the helicopter.' },
   { id: 'grenade', price: 5000, name: 'Grenade Launcher', kind: 'grenade', auto: false, dmg: 130, rate: 1.8, mag: 6, reload: 2.8, spread: [0.02, 0.01], speed: 34, blast: 7.5, recoil: 0.05, sound: 'thump', blurb: 'Bouncing grenades. Bank them round corners.' },
@@ -92,7 +92,7 @@ export class Weapons {
     this.loadout = Array.isArray(lo) && lo.length === 5 && lo.every(x => BY_ID[x]) ? lo : DEFAULT_LOADOUT.slice();
     let own = null; try { own = JSON.parse(localStorage.getItem('eh.owned')); } catch (e) { } this.owned = new Set([...STARTER, ...(Array.isArray(own) ? own : []), ...this.loadout]);
     this.slot = 0; this.ammo = {}; for (const w of WEAPONS) this.ammo[w.id] = w.mag;
-    this.cool = 0; this.reloadT = 0; this.spinV = 0; this.chargeT = 0; this.bloom = 0; this.aimK = 0; this.firedT = 9; this.projectiles = []; this.models = {}; this.held = null; this.npcGuns = new Map();
+    this.cool = 0; this.reloadT = 0; this.spinV = 0; this.chargeT = 0; this.bloom = 0; this.aimK = 0; this.firedT = 9; this.projectiles = []; this.bullets = []; this.breath = 1; this.zoomLvl = 8; this.models = {}; this.held = null; this.npcGuns = new Map();
     this.decals = new THREE.InstancedMesh(new THREE.CircleGeometry(0.07, 8), new THREE.MeshBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), 300);
     this.decals.count = 0; this.decals.frustumCulled = false; this.decalI = 0; G.scene.add(this.decals);
     this.flashMesh = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.35, 7).rotateX(Math.PI / 2).translate(0, 0, 0.17), new THREE.MeshBasicMaterial({ color: 0xffd080, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -130,7 +130,13 @@ export class Weapons {
   update(dt) {
     const I = G.input, p = G.player, w = this.current, firing = !!(I.down.attack && w), canFire = !p.dead && G.state === 'play' && p.mode !== 'air';
     if (this.held && p.rig && this.held.parent !== (this.held.userData.shoulder ? p.rig.root : p.rig.foreR)) this.attachModel(w);
-    if (this.held) { this.held.visible = p.mode === 'foot'; if (this.held.userData.shoulder) { this.held.rotation.x = damp(this.held.rotation.x, clamp(p.camPitch - 0.12, -1, 1.1), 18, dt); if (this.held.userData.warhead) this.held.userData.warhead.visible = this.ammo[w.id] > 0 && this.reloadT <= 0; } }
+    if (this.held) { this.held.visible = p.mode === 'foot' && !p.fps; if (this.held.userData.shoulder) { this.held.rotation.x = damp(this.held.rotation.x, clamp(p.camPitch - 0.12, -1, 1.1), 18, dt); if (this.held.userData.warhead) this.held.userData.warhead.visible = this.ammo[w.id] > 0 && this.reloadT <= 0; } }
+    // scope: hold Shift to steady your breath (a few seconds, then you have to breathe); the rangefinder reads the distance
+    const scoped = p.fps && w && w.zoom;
+    if (scoped) { if (I.down.sprint && this.breath > 0.02) { this.steady = true; this.breath = Math.max(0, this.breath - dt / 4.5); } else { this.steady = false; this.breath = Math.min(1, this.breath + dt / (I.down.sprint ? 9 : 3)); }
+      this.rangeT = (this.rangeT || 0) - dt; if (this.rangeT <= 0) { this.rangeT = 0.08; const cam = G.camera; cam.getWorldDirection(_d); const h = this.trace(cam.position, _d, 1500); this.scopeRange = h.type === 'none' ? 0 : h.t; this.scopeTarget = h.type === 'npc' && !h.ent.dead ? h.ent : null; } }
+    else { this.steady = false; this.breath = Math.min(1, (this.breath ?? 1) + dt / 3); }
+    this.updateBullets(dt); this.shotBloom = 0;
     this.cool -= dt; this.firedT += dt; this.bloom = Math.max(0, this.bloom - dt * 3);
     this.aimK = damp(this.aimK, w && I.down.aim ? 1 : 0, 12, dt);
     if (I.hit.reload && w && this.ammo[w.id] < w.mag && this.reloadT <= 0) this.startReload(w);
@@ -151,11 +157,67 @@ export class Weapons {
     this.flashMesh.material.opacity = Math.max(0, this.flashMesh.material.opacity - dt * 30); this.flashMesh.visible = this.flashMesh.material.opacity > 0.01;
     this.updateProjectiles(dt);
   }
+  // zoom steps on the mouse wheel while scoped
+  zoomStep(d) { const w = this.current; if (!w || !w.zooms) return; const z = w.zooms, i = z.indexOf(this.zoomLvl || w.zoom); this.zoomLvl = z[Math.max(0, Math.min(z.length - 1, (i < 0 ? 1 : i) + d))]; G.audio.click && G.audio.click(); }
+  // bullet drop below the line of sight at distance D (metres), for a rifle zeroed at 100 m
+  dropAt(w, D) { const v = w.ballistic, g = 9.8, zero = 0.5 * g * (100 / v) ** 2 / 100; return 0.5 * g * (D / v) ** 2 - zero * D; }
+  // a real bullet: muzzle velocity, gravity drop, zeroed at 100 m, flies for real (and in slow motion on a kill shot)
+  fireBallistic(w) {
+    const r = this.aimRay(w), o = r.o.clone(), d = r.d.clone(), g = 9.8, zero = 0.5 * g * (100 / w.ballistic) ** 2 / 100;
+    const v = d.clone().multiplyScalar(w.ballistic); v.y += w.ballistic * zero;
+    const pts = [o.clone()], times = [0], hits = [], skip = new Set(); let p = o.clone(), t = 0, pierce = w.pierce || 1; const step = 0.008, tMax = w.range / w.ballistic;
+    while (t < tMax) {
+      const np = p.clone().addScaledVector(v, step); np.y -= 0.5 * g * step * step; const seg = np.clone().sub(p), L = seg.length(); seg.multiplyScalar(1 / L);
+      const h = this.trace(p, seg, L, skip);
+      if (h.type !== 'none' && h.t <= L) { const th = t + step * h.t / L; hits.push({ h, dir: seg.clone(), t: th, dist: o.distanceTo(h.p) }); pts.push(h.p.clone()); times.push(th); if (h.ent && h.type !== 'prop' && --pierce > 0) { skip.add(h.ent); p = h.p.clone().addScaledVector(seg, 0.05); t = th; continue; } t = th; break; }
+      v.y -= g * step; p.copy(np); t += step; pts.push(p.clone()); times.push(t);
+    }
+    // the round: a white-hot streak with a vapour trail behind it
+    const m = new THREE.Mesh(this.slugGeo || (this.slugGeo = new THREE.CylinderGeometry(0.035, 0.012, 3.2, 6).rotateX(Math.PI / 2)), this.slugMat || (this.slugMat = new THREE.MeshBasicMaterial({ color: 0xfff4d8, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })));
+    m.position.copy(o); G.scene.add(m);
+    const B = { w, pts, times, hits, t: 0, total: t, m, pos: m.position, dir: d.clone(), from: o.clone(), last: o.clone() }; this.bullets.push(B);
+    // the shot: flash and blast just under the scope, dust kicked up, a hard kick
+    const cam = G.camera, fwd = _a.copy(d), muz = o.clone().addScaledVector(fwd, 1.4).add(_b.set(0, -0.18, 0));
+    G.fx.flash(muz, 0xffc070, 120, 0.08); G.vfx.emit('smoke', muz, { n: 8, speed: 2, life: 1.6, size: 0.6, dir: _c.copy(fwd).multiplyScalar(4) }); G.vfx.emit('glow', muz, { n: 4, speed: 1, life: 0.06, size: 1.2, color: 0xffc070 });
+    if (G.player.grounded) G.vfx.emit('dust', _c.copy(G.player.pos).addScaledVector(fwd, 1), { n: 6, speed: 3, life: 1.2, size: 0.8 });
+    G.shake = Math.max(G.shake, 0.35); this.fovKick = 1;
+    // slow-motion bullet camera for long kill shots
+    const first = hits[0];
+    if (first && first.h.type === 'npc' && first.dist > 70 && !this.bcam) { const n = first.h.ent, head = first.h.p.y > n.pos.y + 1.52 * n.rig.root.scale.x, dmg = w.dmg * (head ? 2.4 : 1);
+      if (dmg >= n.hp && (head || Math.random() < 0.6)) { B.cam = true;
+        // a proper round for the close-up: brass case and copper tip, spinning, lit so it reads at night
+        const r = new THREE.Group(), brass = new THREE.MeshStandardMaterial({ color: 0xd8a848, metalness: 0.9, roughness: 0.25, emissive: 0x6a4a10, emissiveIntensity: 0.8 }), copper = new THREE.MeshStandardMaterial({ color: 0xc8703a, metalness: 0.9, roughness: 0.2, emissive: 0x5a2a10, emissiveIntensity: 0.8 });
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.22, 16).rotateX(Math.PI / 2), copper), tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 16).rotateX(Math.PI / 2).translate(0, 0, 0.21), copper), ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.008, 6, 16), brass); ring.position.z = -0.08;
+        r.add(body, tip, ring); r.scale.setScalar(1.6); r.add(new THREE.PointLight(0xffd8a0, 6, 6)); G.scene.add(r); B.round = r; m.visible = false; this.bcam = { B, phase: 'fly', age: 0, target: n, head }; G.timeScale = clamp(t / 2.2, 0.03, 0.3); } }
+  }
+  updateBullets(dt) {
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const B = this.bullets[i]; B.t += dt; const T = Math.min(B.t, B.total);
+      let k = 1; while (k < B.times.length - 1 && B.times[k] < T) k++; const t0 = B.times[k - 1], t1 = B.times[k], f = t1 > t0 ? (T - t0) / (t1 - t0) : 1;
+      B.pos.lerpVectors(B.pts[k - 1], B.pts[k], Math.min(1, f)); B.dir.subVectors(B.pts[k], B.pts[k - 1]).normalize(); B.m.lookAt(_a.copy(B.pos).add(B.dir));
+      if (B.round) { B.round.position.copy(B.pos); B.round.lookAt(_a.copy(B.pos).add(B.dir)); B.round.rotateZ(B.t * 400); if (Math.random() < 0.6) G.vfx.emit('glow', _b.copy(B.pos).addScaledVector(B.dir, -0.3), { n: 1, speed: 0, life: 0.25, size: 0.35, color: 0xffd8a0 }); }
+      // vapour trail: lingers and drifts, like real long-range shots
+      const seg = B.last.distanceTo(B.pos), n = Math.min(30, Math.ceil(seg / 2.5)); for (let j = 0; j < n; j++) G.vfx.emit('steam', _a.lerpVectors(B.last, B.pos, (j + Math.random()) / n), { n: 1, speed: 0.15, life: 1.4 + Math.random() * 0.6, size: 0.12, grow: 3 }); B.last.copy(B.pos);
+      while (B.hits.length && B.hits[0].t <= B.t) { const H = B.hits.shift(); this.impact(B.w, H.h, H.dir, B.from, false); this.sniperHit(H); }
+      if (B.t >= B.total) { G.scene.remove(B.m); if (B.round) G.scene.remove(B.round); this.bullets.splice(i, 1); if (this.bcam && this.bcam.B === B) { this.bcam.phase = 'after'; this.bcam.age = 0; G.timeScale = 0.18; } }
+    }
+    // bullet camera: after the hit, hold on the target in slow motion, then snap back
+    const bc = this.bcam; if (bc && G.player.bulletCam) G.player.bulletCam(dt, bc); if (bc) { bc.age += G.rawDt || 0.016; const skip = bc.age > 0.35 && (G.input.hit.attack || G.input.hit.jump);
+      if ((bc.phase === 'after' && bc.age > 1.1) || skip || bc.age > 6) { this.bcam = null; G.timeScale = 1; for (const B of this.bullets) B.cam = false; } }
+  }
+  // the hit: a big impact, a range read-out and a kill confirmation
+  sniperHit(H) {
+    const h = H.h, p = h.p;
+    if (h.type === 'npc') { const n = h.ent, head = p.y > n.pos.y + 1.52 * n.rig.root.scale.x; G.fx.burst(p, 0x8a1010, head ? 40 : 18, 6, 0.8, 0.7, 10, 0.16, _a.copy(H.dir).multiplyScalar(6)); G.vfx.emit('smoke', p, { n: 4, speed: 1, life: 1, size: 0.6, color: 0x5a1010 });
+      G.ui.snipe && G.ui.snipe((head ? 'HEADSHOT' : n.dead ? 'KILL' : 'HIT') + ' · ' + Math.round(H.dist) + ' m', head || n.dead); }
+    else if (h.type === 'world' || h.type === 'car') { G.vfx.emit('dust', p, { n: 10, speed: 4, life: 1.6, size: 1.0 }); G.vfx.emit('spark', p, { n: 14, speed: 9, life: 0.35, size: 0.1 }); G.vfx.shock(p, { radius: 1.2, color: 0xffe0b0, life: 0.2 }); }
+    else if (h.type === 'water') G.fx.burst(p, 0xdff0ff, 24, 5, 0.9, 1.2, 14, 0.25, _a.set(0, 9, 0));
+  }
   startReload(w) { this.reloadT = w.reload; this.chargeT = 0; G.audio.reload && G.audio.reload(); }
   // the aim ray: from the camera through the crosshair, with spread
   aimRay(w, extra = 0) {
     const cam = G.camera; cam.getWorldDirection(_d);
-    const s = lerp(w.spread[0], w.spread[1], this.aimK) + this.bloom * 0.03 + extra;
+    const s = lerp(w.spread[0], w.spread[1], this.aimK) + Math.max(0, this.bloom - (this.shotBloom || 0)) * (w.zoom && G.player.fps ? 0.004 : 0.03) + extra;
     if (s > 0) { const u = _a.set(-_d.z, 0, _d.x).normalize(), v = _b.crossVectors(u, _d).normalize(), r = Math.sqrt(Math.random()) * s, t = Math.random() * 6.283; _d.addScaledVector(u, Math.cos(t) * r).addScaledVector(v, Math.sin(t) * r).normalize(); }
     // touch: nudge toward the nearest enemy near the crosshair
     const hh = G.wanted.heli; if (hh && !hh.down && !(G.ui && G.ui.touch)) { _c.copy(hh.pos).sub(cam.position); const l = _c.length(); _c.multiplyScalar(1 / l); const a = Math.acos(clamp(_c.dot(_d), -1, 1)); if (a < 0.16 && l < 300) _d.lerp(_c, 0.6 * (1 - a / 0.16)).normalize(); }
@@ -180,13 +242,14 @@ export class Weapons {
   fire(w) {
     const p = G.player, muzzle = this.muzzlePos(V());
     this.cool = 1 / w.rate; this.ammo[w.id] -= 1; if (this.ammo[w.id] <= 0) this.autoReload = true; this.firedT = 0;
-    if (w.kind !== 'flame') { this.flashMesh.position.copy(muzzle); this.flashMesh.quaternion.copy(G.camera.quaternion); this.flashMesh.rotateY(Math.PI); this.flashMesh.material.opacity = 1; this.flashMesh.scale.setScalar(w.kind === 'hit' ? (w.pellets ? 1.8 : 1) : 1.5); G.fx.flash(muzzle, 0xffc070, w.pellets ? 60 : 25, 0.06); }
+    if (w.kind !== 'flame' && !p.fps) { this.flashMesh.position.copy(muzzle); this.flashMesh.quaternion.copy(G.camera.quaternion); this.flashMesh.rotateY(Math.PI); this.flashMesh.material.opacity = 1; this.flashMesh.scale.setScalar(w.kind === 'hit' ? (w.pellets ? 1.8 : 1) : 1.5); G.fx.flash(muzzle, 0xffc070, w.pellets ? 60 : 25, 0.06); }
     G.audio.gun && G.audio.gun(w.sound, p.pos);
-    p.recoil = (p.recoil || 0) + w.recoil; this.bloom = Math.min(1, this.bloom + w.recoil * 6);
+    p.recoil = (p.recoil || 0) + w.recoil; this.shotBloom = Math.min(1, this.bloom + w.recoil * 6) - this.bloom; this.bloom += this.shotBloom;
     G.shake = Math.max(G.shake, w.recoil * 3);
     // gunfire is noticed
     if (w.kind !== 'flame' || Math.random() < 0.1) { G.ents.panic(p.pos, 40); if (G.ents.nearest(p.pos, 60, n => n.kind === 'cop')) G.wanted.crime(0.08); }
-    if (w.kind === 'hit') {
+    if (w.ballistic) { this.fireBallistic(w); }
+    else if (w.kind === 'hit') {
       const n = w.pellets || 1;
       for (let i = 0; i < n; i++) {
         const r = this.aimRay(w), skip = new Set(); let pierce = w.pierce || 1, o = r.o;

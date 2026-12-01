@@ -415,15 +415,15 @@ export class Ents {
       if (urban && peds < pedCap) for (let k = peds < pedCap * 0.6 ? 2 : 1; k > 0; k--) { const s = real ? this.cityWalkSpot(25, 110) : this.walkSpot(30, 120); if (!s) break; const grp = Math.random() < 0.35 ? 2 + (Math.random() < 0.3 ? 1 : 0) : 1;
         for (let j = 0; j < grp; j++) { const n = this.addNPC('ped', s.x + j * 0.8, s.z + j * 0.5); if (s.e !== undefined) n.path = { e: s.e, dir: s.dir, s: s.s - j * 1.2, side: s.side }; } }
       for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i], d = Math.hypot(c.pos.x - pl.x, c.pos.z - pl.z); if (c.base && d < 1600 && !(c.dead && c.deadT > 25)) continue; if (c !== G.player.car && (d > (real ? 230 : 260) || (c.dead && c.deadT > 25) || (c.ai === 'none' && !c.touched && d > 140))) { c.remove(); this.cars.splice(i, 1); } }
-      for (let i = this.npcs.length - 1; i >= 0; i--) { const n = this.npcs[i], d = Math.hypot(n.pos.x - pl.x, n.pos.z - pl.z); if ((n.base && d < 1600 || n.event && d < 400) && !(n.dead && n.deadT > 30)) continue; if (d > (n.kind === 'thug' ? 260 : 190) || (n.dead && n.deadT > 9) || (n.kind === 'cop' && G.wanted.level === 0 && d > 70)) { n.remove(); this.npcs.splice(i, 1); } }
+      for (let i = this.npcs.length - 1; i >= 0; i--) { const n = this.npcs[i], d = Math.hypot(n.pos.x - pl.x, n.pos.z - pl.z); if ((n.base && d < 1600 || n.event && d < 400) && !(n.dead && n.deadT > 30)) continue; if (d > (n.kind === 'ped' ? 230 : 450) || (n.dead && n.deadT > 9) || (n.kind === 'cop' && G.wanted.level === 0 && d > 70)) { n.remove(); this.npcs.splice(i, 1); } }
       for (let i = this.gangs.length - 1; i >= 0; i--) { const g = this.gangs[i], alive = g.members.filter(m => !m.dead && this.npcs.includes(m)); if (!alive.length) { if (g.members.some(m => m.dead)) { G.onGangCleared(); G.events && G.events.pay(1500, 'Crew cleared'); } this.gangs.splice(i, 1); } else { g.x = alive[0].pos.x; g.z = alive[0].pos.z; } }
     }
     this.gangT -= dt; if (this.gangT <= 0 && urban) { this.gangT = 14 + Math.random() * 14; if (this.gangs.length < 3 && G.wanted.level < 4) this.spawnGang(); }
     for (const c of this.cars) c.update(dt);
     for (const n of this.npcs) n.update(dt);
     // level of detail: far-off people are not drawn, and only those close by cast shadows (keeps busy streets fast)
-    this.lodT = (this.lodT || 0) - dt; if (this.lodT <= 0) { this.lodT = 0.3; const cp = G.camera.position;
-      for (const n of this.npcs) { const d2 = n.pos.distanceToSquared(cp), r = n.rig.root; r.visible = d2 < 150 * 150 || !!n.base; const sh = d2 < 45 * 45; if (n.lodSh !== sh) { n.lodSh = sh; r.traverse(o => { if (o.isMesh && o !== n.rig.shadow) o.castShadow = sh; }); } } }
+    this.lodT = (this.lodT || 0) - dt; if (this.lodT <= 0) { this.lodT = 0.3; const cp = G.camera.position, far = G.player.fps ? 150 * Math.max(1, 62 / G.camera.fov) : 150;
+      for (const n of this.npcs) { const d2 = n.pos.distanceToSquared(cp), r = n.rig.root; r.visible = d2 < far * far || !!n.base; const sh = d2 < 45 * 45; if (n.lodSh !== sh) { n.lodSh = sh; r.traverse(o => { if (o.isMesh && o !== n.rig.shadow) o.castShadow = sh; }); } } }
     // car against car, and cars against people
     const cs = this.cars;
     for (let i = 0; i < cs.length; i++) {

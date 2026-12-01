@@ -372,6 +372,24 @@ export class Player {
     this.camYaw = c.yaw + Math.PI; this.camPitch = 0.15;
     const fov = clamp(64 + c.speed * 0.08 + (c.boosting ? 10 : 0), 64, 96); this.fov = damp(this.fov, fov, 4, dt); if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
   }
+  fpsCam(dt, w) {
+    const cam = G.camera, W = G.weapons, cp = Math.cos(this.camPitch), fwd = _b.set(-Math.sin(this.camYaw) * cp, -Math.sin(this.camPitch), -Math.cos(this.camYaw) * cp);
+    const eye = _a.copy(this.pos).setY(this.pos.y + 1.62 * (this.rig.root.scale.x || 1) - (this.landT > 0 ? 0.3 : 0)); eye.x += fwd.x * 0.2; eye.z += fwd.z * 0.2;
+    cam.position.copy(eye); cam.up.set(0, 1, 0); cam.lookAt(_c.copy(eye).add(fwd)); this.camT.copy(this.pos).setY(this.pos.y + 1.6); this.camDist = 0.7;
+    // scope sway: a slow figure of eight, much steadier while holding your breath, worse on the move
+    if (w.zoom) { const t = G.realTime || 0, mv = Math.min(1, this.speed / 4), amp = (W.steady ? 0.00012 : 0.0009) * (1 + mv * 3) * (8 / (W.zoomLvl || 8)) ** 0.3;
+      cam.rotateY(Math.sin(t * 0.7) * amp); cam.rotateX(Math.sin(t * 1.4) * amp * 0.6); }
+    G.shake = Math.max(0, (G.shake || 0) - dt * 3); if (G.shake > 0) cam.rotateX(-G.shake * 0.04 * Math.random());
+    W.fovKick = Math.max(0, (W.fovKick || 0) - dt * 6);
+    const fov = (w.zoom ? 62 / (W.zoomLvl || w.zoom) : 50) * (1 + (W.fovKick || 0) * 0.08); this.fov = damp(this.fov, fov, 18, dt); if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+  }
+  // follow the round downrange in slow motion, then watch it land
+  bulletCam(dt, bc) {
+    const cam = G.camera; this.rig.root.visible = true; this.fps = false; cam.up.set(0, 1, 0);
+    if (bc.phase === 'fly') { const B = bc.B, side = _a.set(B.dir.z, 0, -B.dir.x).normalize(); cam.position.copy(B.pos).addScaledVector(B.dir, -1.0).addScaledVector(side, 1.15).add(_b.set(0, 0.22, 0)); cam.lookAt(_c.copy(B.pos).addScaledVector(B.dir, 0.9)); }
+    else { const n = bc.target, a = (G.realTime || 0) * 0.6, c = _c.copy(n.pos).setY(n.pos.y + 1); cam.position.set(c.x + Math.sin(a) * 4.5, c.y + 1.2, c.z + Math.cos(a) * 4.5); cam.lookAt(c); }
+    const bf = bc.phase === 'fly' ? 42 : 55; if (Math.abs(cam.fov - bf) > 0.05) { cam.fov = bf; this.fov = bf; cam.updateProjectionMatrix(); }
+  }
   updateCamera(dt) {
     if (G.debugCam) { const c = G.debugCam; G.camera.position.set(c[0], c[1], c[2]); G.camera.lookAt(c[3], c[4], c[5]); return; }
     const cam = G.camera, air = this.mode === 'air', car = this.mode === 'car' || air, sp = this.vel.length(), W = G.weapons, w = this.mode === 'foot' && W && W.current, aim = w ? W.aimK : 0;
@@ -381,6 +399,12 @@ export class Player {
     if (!car && this.lookIdle > 0.6 && Math.hypot(this.vel.x, this.vel.z) > 12 && !aim) { const h = Math.atan2(this.vel.x, this.vel.z) + Math.PI; this.camYaw += angDiff(this.camYaw, h) * Math.min(1, 2.2 * dt); this.camPitch = damp(this.camPitch, 0.18, 1.5, dt); }
     _a.copy(this.pos).setY(this.pos.y + (car ? 1.5 : 1.6)); this.camT.lerp(_a, 1 - Math.exp(-(car ? 14 : 22) * dt)); if (this.camT.distanceTo(_a) > 12) this.camT.copy(_a);
     const cp = Math.cos(this.camPitch), dir = _b.set(Math.sin(this.camYaw) * cp, Math.sin(this.camPitch), Math.cos(this.camYaw) * cp);
+    // bullet camera on a sniper kill
+    if (W && W.bcam) return this.bulletCam(dt, W.bcam);
+    // aiming a gun: true first person from your eyes; your hero and the gun are hidden, so nothing blocks the view
+    const fps = !!w && aim > 0.55 && !this.dead && this.mode === 'foot'; this.fps = fps;
+    if (this.mode === 'foot') this.rig.root.visible = !fps;
+    if (fps) return this.fpsCam(dt, w);
     // armed: look past the right shoulder so the crosshair is clear of your hero
     this.shoulder = damp(this.shoulder || 0, w && !car ? 0.75 : 0, 8, dt);
     const right = _d.set(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw)), pivot = _c.copy(this.camT).addScaledVector(right, this.shoulder);
