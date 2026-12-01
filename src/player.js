@@ -131,14 +131,14 @@ export class Player {
   // ---------- cars ----------
   nearestCar() { let best = null, bd = 5.5; for (const c of G.ents.cars) { if (c.dead) continue; const d = c.pos.distanceTo(this.pos); if (d < bd) { bd = d; best = c; } } return best; }
   enterCar(c) {
-    this.endSwing(false); this.mode = 'car'; this.car = c; this.rig.root.visible = false; this.override = null;
+    this.endSwing(false); if (G.ui.mouseAim) G.ui.setAim(false); this.mode = 'car'; this.car = c; this.rig.root.visible = false; this.override = null;
     if (c.ai === 'traffic' || c.ai === 'leave') { const n = G.ents.addNPC('ped', c.pos.x + Math.cos(c.yaw) * 2.2, c.pos.z - Math.sin(c.yaw) * 2.2); n.state = 'flee'; n.t = 8; n.fx = c.pos.x; n.fz = c.pos.z; G.wanted.crime(G.ents.nearest(c.pos, 70, n => n.kind === 'cop') ? 1.5 : 0.5); }
     if (c.police) G.wanted.crime(2.5);
     c.ai = 'player'; c.occupied = true; c.touched = true; c.vel.y = 0; this.lookIdle = 9; G.audio.door();
   }
   // ---------- aircraft ----------
   enterCraft(c) {
-    this.endSwing(false); this.mode = 'air'; this.craft = c; c.flown = this; c.parked = false; c.ai = null; c.q = null; c.gp = 0; this.rig.root.visible = false; this.override = null; this.lookIdle = 9;
+    this.endSwing(false); if (G.ui.mouseAim) G.ui.setAim(false); this.mode = 'air'; this.craft = c; c.flown = this; c.parked = false; c.ai = null; c.q = null; c.gp = 0; this.rig.root.visible = false; this.override = null; this.lookIdle = 9;
     const T = c.T; G.wanted.crime(T.military ? 9 : 2.5); G.audio.door && G.audio.door(); this.removeChute();
     if (T.military && c.base && G.bases) G.bases.alarm(c.base);
     const keys = this.touchUI ? '' : T.heli ? 'Space climb · C descend · Shift boost · ' : 'Space throttle · C slow · Shift boost · ';

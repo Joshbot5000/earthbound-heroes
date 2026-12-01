@@ -104,7 +104,7 @@ export class Weapons {
   get current() { return this.slot ? BY_ID[this.loadout[this.slot - 1]] : null; }
   setLoadout(lo) { this.loadout = lo.slice(); try { localStorage.setItem('eh.loadout', JSON.stringify(lo)); } catch (e) { } this.select(this.slot); }
   select(i) {
-    this.slot = clamp(i, 0, 5); this.reloadT = 0; this.chargeT = 0; this.spinV = 0;
+    this.slot = clamp(i, 0, 5); this.reloadT = 0; if (this.slot === 0 && G.ui && G.ui.mouseAim) G.ui.setAim(false); this.chargeT = 0; this.spinV = 0;
     const w = this.current; this.attachModel(w); G.ui && G.ui.weaponChanged && G.ui.weaponChanged();
     if (w) { G.audio.click && G.audio.click(); if (this.ammo[w.id] <= 0) this.startReload(w); }
   }

@@ -13,7 +13,7 @@ const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'dn', ArrowDown: 'dn', KeyA: 'lf
 const SLOTKEYS = { Digit0: 0, Backquote: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5 };
 const HELP = [['Throw grenade / Molotov', 'G throw · B switch · THROW (hold to switch)'], ['Shops', 'Walk to a gun or clothes shop door · F'], ['Fly (jets, helicopters)', 'Space / C throttle or climb · stick back to climb, hold for a loop · hold left/right to barrel roll · FIRE guns · Q lock-on missile · Shift BOOST · R flares · V cockpit · F bail out'], ['Move', 'W A S D · left stick'], ['Look', 'Mouse · drag right side'], ['Jump / double jump', 'Space · JUMP'], ['Sprint', 'Shift · push stick fully'],
   ['Swing / traverse (hold)', 'E · HOLD'], ['Change direction mid-swing', 'Steer hard, or tap E again'], ['Swing jump', 'Space while swinging'], ['Web wings (Vesper)', 'Hold Space while falling'],
-  ['Fire', 'Left mouse · FIRE'], ['Aim / scope', 'Right mouse (first person) · scroll = zoom · hold Shift = hold breath · use the drop marks for range'], ['Choose weapon', '1–5, 0 fists, scroll · GUN'], ['Reload', 'T (automatic when empty)'], ['Melee', 'V · HIT'], ['Arsenal', 'Tab · hold GUN'],
+  ['Fire', 'Left mouse · FIRE'], ['Aim / scope', 'Right-click to toggle aim on/off (Ctrl+click on Mac) · first person · scroll = zoom · hold Shift = hold breath · use the drop marks for range'], ['Choose weapon', '1–5, 0 fists, scroll · GUN'], ['Reload', 'T (automatic when empty)'], ['Melee', 'V · HIT'], ['Arsenal', 'Tab · hold GUN'],
   ['Dodge', 'C · DODGE'], ['Powers', 'Q · R · X'], ['Enter / leave car', 'F · CAR'], ['Wall-run / climb', 'Run or jump into a wall and keep pushing'], ['Switch hero', 'Z · ⇄'], ['World map', 'M · 🌍'], ['Where am I (local map)', 'N · tap the minimap'], ['Pause', 'Esc · Ⅱ']];
 
 export class UI {
@@ -47,9 +47,14 @@ export class UI {
     // mouse buttons via mouse events: unlike pointer events these fire for every button, so you can hold right to aim
     // and click left to shoot at the same time; the buttons bitmask keeps both in sync if an event is missed
     addEventListener('touchstart', () => { this.lastTouch = performance.now(); }, { capture: true, passive: true });
-    cv.addEventListener('mousedown', e => { if (G.state !== 'play' || performance.now() - (this.lastTouch || -1e9) < 1000) return; if (e.button === 0) press('attack', true); if (e.button === 2) press('aim', true); });
-    addEventListener('mouseup', e => { if (e.button === 0) press('attack', false); if (e.button === 2) press('aim', false); });
-    addEventListener('blur', () => { press('attack', false); if (!this.touchAim) press('aim', false); });
+    // right-click (or Ctrl+click on a Mac trackpad) toggles aim: click once to aim, click again to stop.
+    // Left-click fires whether or not you are aiming, so you never have to hold two buttons at once.
+    this.setAim = on => { this.mouseAim = on; press('aim', on); if (on && !this.aimHinted) { this.aimHinted = true; this.toast('Aiming', 'Right-click again to stop aiming · left-click to fire'); } };
+    cv.addEventListener('mousedown', e => { if (G.state !== 'play' || performance.now() - (this.lastTouch || -1e9) < 1000) return;
+      if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { this.setAim(!this.mouseAim); return; }
+      if (e.button === 0) press('attack', true); });
+    addEventListener('mouseup', e => { if (e.button === 0) press('attack', false); });
+    addEventListener('blur', () => press('attack', false));
     addEventListener('pointerup', e => { if (!this.touchEvents && e.pointerId === this.lookId) this.lookId = -1; if (e.pointerType !== 'touch') { this.drag = false; } });
     addEventListener('wheel', e => { if (G.state === 'play' && G.weapons && G.player && G.player.fps && G.weapons.current && G.weapons.current.zooms) { const now = performance.now(); if (Math.abs(e.deltaY) > 4 && now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.zoomStep(e.deltaY > 0 ? -1 : 1); } return; } if (G.state === 'play' && G.weapons && Math.abs(e.deltaY) > 4) { const now = performance.now(); if (now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.cycle(e.deltaY > 0 ? 1 : -1); } } }, { passive: true });
     addEventListener('pointercancel', e => { if (!this.touchEvents && e.pointerId === this.lookId) this.lookId = -1; });
