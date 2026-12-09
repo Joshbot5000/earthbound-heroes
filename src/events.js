@@ -48,6 +48,8 @@ export class Events {
   }
   // cars in events drive themselves
   drive(c, dt) {
+    // base patrol jeeps drive a loop of waypoints round the inside of the fence
+    if (c.ai === 'patrol') { const w = c.route[c.leg]; if (Math.hypot(w.x - c.pos.x, w.z - c.pos.z) < 12) c.leg = (c.leg + 1) % c.route.length; c.pursue(dt, _a.set(w.x, 0, w.z), 11); return true; }
     if (c.ai === 'flee') { if (!c.goal || Math.hypot(c.goal.x - c.pos.x, c.goal.z - c.pos.z) < 25) { const a = Math.random() * Math.PI * 2; c.goal = { x: c.pos.x + Math.sin(a) * 300, z: c.pos.z + Math.cos(a) * 300 }; } c.pursue(dt, _a.set(c.goal.x, 0, c.goal.z), 34); return true; }
     if (c.ai === 'chase') { if (!c.chase || c.chase.dead) { c.ai = 'none'; return true; } c.pursue(dt, c.chase.pos, 36); return true; }
     return false;

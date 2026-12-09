@@ -2,6 +2,7 @@
 // a face with eyes, nose and ears, hair), dressed per role and region. Hero suits use patterned,
 // glowing materials. Shared by heroes, civilians, the Syndicate and police.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, lerp, damp } from './util.js';
 import { blobTex } from './vehicles.js';
 
@@ -15,23 +16,62 @@ function limb(r0, r1, L, bulge = 0, at = 0.4) {
   for (let i = 1; i <= 6; i++) { const a = i / 6 * Math.PI / 2; pts.push([Math.cos(a) * r1, -L - Math.sin(a) * r1 * 0.9]); }
   return lathe(pts, 14);
 }
+// smoothstep-shaped bump centred on c with half-width w
+const bump = (t, c, w) => { const d = Math.abs(t - c) / w; return d >= 1 ? 0 : (1 - d * d) * (1 - d * d); };
+function sculptTorso(g) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const t = y / 0.6;
+    const sx = 1 + 0.07 * bump(t, 0.8, 0.2) - 0.06 * bump(t, 0.3, 0.2);            // broad shoulders, slimmer waist
+    let sz = z > 0 ? 0.66 + 0.1 * bump(t, 0.68, 0.18) + 0.03 * bump(t, 0.15, 0.15) : 0.6 + 0.05 * bump(t, 0.72, 0.2);   // chest forward, flatter back
+    if (t > 0.8) { y -= Math.abs(x) * 0.45 * (t - 0.8) / 0.2; sz *= 1 - 0.12 * (t - 0.8) / 0.2; }         // shoulders slope down to the arms
+    x *= sx; z *= sz;
+    if (z > 0 && t > 0.55 && t < 0.82) z += 0.012 * bump(Math.abs(x), 0.07, 0.07) * bump(t, 0.68, 0.14);   // pectorals
+    p.setXYZ(i, x, y, z); }
+  g.computeVertexNormals(); return g;
+}
+// the face as one mesh: skull, jaw and chin, cheekbones, brow ridge, nose with a bridge, ears, a hint of lips
+function faceGeo() {
+  const parts = [], add = (g, x, y, z) => { g.translate(x, y, z); parts.push(g.index ? g.toNonIndexed() : g); };
+  const skull = new THREE.SphereGeometry(0.112, 28, 20); skull.scale(0.86, 1.06, 0.98); add(skull, 0, 0, 0);
+  const jaw = new THREE.SphereGeometry(0.08, 20, 12); jaw.scale(0.95, 0.72, 1.02); add(jaw, 0, -0.052, 0.022);
+  const chin = new THREE.SphereGeometry(0.03, 12, 8); chin.scale(1.1, 0.8, 0.8); add(chin, 0, -0.098, 0.072);
+  for (const s of [-1, 1]) { const ch = new THREE.SphereGeometry(0.03, 12, 8); ch.scale(1, 0.7, 0.8); add(ch, s * 0.048, -0.008, 0.075);
+    const ear = new THREE.SphereGeometry(0.025, 10, 8); ear.scale(0.38, 1.05, 0.72); add(ear, s * 0.097, 0.003, -0.006); }
+  const brow = new THREE.CapsuleGeometry(0.016, 0.07, 4, 10); brow.rotateZ(Math.PI / 2); brow.scale(1, 0.75, 0.9); add(brow, 0, 0.045, 0.09);
+  const bridge = new THREE.CylinderGeometry(0.008, 0.014, 0.05, 8); bridge.rotateX(0.35); add(bridge, 0, 0.012, 0.106);
+  const tip = new THREE.SphereGeometry(0.017, 12, 8); tip.scale(1.15, 0.85, 1); add(tip, 0, -0.015, 0.117);
+  const lip = new THREE.CapsuleGeometry(0.008, 0.03, 4, 8); lip.rotateZ(Math.PI / 2); add(lip, 0, -0.05, 0.1);
+  return mergeGeometries(parts);   // each part keeps its own smooth normals
+}
+// a hand: palm, four slightly curled fingers and a thumb, as one mesh
+function handGeo(side) {
+  const parts = [], add = g => parts.push(g.index ? g.toNonIndexed() : g);
+  const palm = new THREE.SphereGeometry(0.042, 14, 10); palm.scale(0.82, 1.05, 0.48); palm.translate(0, -0.29, 0.004); add(palm);
+  for (let k = 0; k < 4; k++) { const L = [0.036, 0.042, 0.04, 0.032][k], f = new THREE.CapsuleGeometry(0.0085, L, 3, 8); f.translate(0, -L / 2, 0); f.rotateX(-0.35 - k * 0.04); f.translate((k - 1.5) * 0.018, -0.325, 0.006); add(f); }
+  const th = new THREE.CapsuleGeometry(0.01, 0.034, 3, 8); th.translate(0, -0.017, 0); th.rotateZ(side * 0.7); th.rotateX(-0.5); th.translate(side * -0.03, -0.275, 0.022); add(th);
+  return mergeGeometries(parts);
+}
 const G0 = {};
 function geos() {
   if (G0.torso) return G0;
-  G0.torso = lathe([[0.001, 0.0], [0.13, 0.0], [0.138, 0.06], [0.15, 0.16], [0.172, 0.3], [0.182, 0.38], [0.178, 0.45], [0.16, 0.52], [0.11, 0.57], [0.06, 0.6], [0.001, 0.6]], 18); G0.torso.scale(1, 1, 0.66);
+  // torso: a lathe sculpted afterwards - shoulders broaden into a sloping yoke, the chest is deeper than the back,
+  // the waist nips in, the shoulder blades and pectorals read in the lighting
+  G0.torso = sculptTorso(lathe([[0.001, 0.0], [0.128, 0.0], [0.134, 0.05], [0.142, 0.13], [0.152, 0.2], [0.168, 0.29], [0.18, 0.37], [0.186, 0.42], [0.184, 0.47], [0.17, 0.52], [0.13, 0.565], [0.075, 0.595], [0.001, 0.6]], 30));
   G0.pelvis = lathe([[0.001, 0.1], [0.135, 0.1], [0.16, 0.03], [0.165, -0.04], [0.15, -0.1], [0.11, -0.14], [0.001, -0.15]], 16); G0.pelvis.scale(1, 1, 0.72);
-  G0.upper = limb(0.064, 0.05, 0.27, 0.008, 0.3); G0.fore = limb(0.05, 0.036, 0.25, 0.006, 0.25);
-  G0.thigh = limb(0.092, 0.06, 0.39, 0.006, 0.3); G0.shin = limb(0.062, 0.042, 0.39, 0.012, 0.3);
-  G0.shoulder = new THREE.SphereGeometry(0.072, 14, 10);
-  G0.neck = new THREE.CylinderGeometry(0.048, 0.055, 0.12, 12);
+  G0.upper = limb(0.066, 0.048, 0.27, 0.012, 0.25); G0.fore = limb(0.05, 0.034, 0.25, 0.01, 0.2);
+  G0.thigh = limb(0.094, 0.058, 0.39, 0.01, 0.25); G0.shin = limb(0.06, 0.04, 0.39, 0.016, 0.22);
+  G0.shoulder = new THREE.SphereGeometry(0.068, 20, 14); G0.shoulder.scale(1, 0.92, 0.95);
+  G0.neck = lathe([[0.001, -0.06], [0.058, -0.06], [0.05, -0.02], [0.047, 0.02], [0.05, 0.06], [0.001, 0.06]], 18);
   G0.head = new THREE.SphereGeometry(0.112, 24, 18); G0.head.scale(0.86, 1.06, 0.98);
+  G0.face = faceGeo();
   G0.jaw = new THREE.SphereGeometry(0.08, 16, 10); G0.jaw.scale(0.95, 0.75, 1);
   G0.nose = new THREE.ConeGeometry(0.018, 0.045, 8); G0.nose.rotateX(Math.PI / 2 + 0.3);
   G0.ear = new THREE.SphereGeometry(0.025, 8, 6); G0.ear.scale(0.4, 1, 0.7);
   G0.eye = new THREE.SphereGeometry(0.014, 10, 8);
   G0.hand = new THREE.SphereGeometry(0.045, 12, 8); G0.hand.scale(0.75, 1.15, 0.5);
+  G0.handL = handGeo(1); G0.handR = handGeo(-1);
   G0.thumb = new THREE.CapsuleGeometry(0.013, 0.03, 3, 6);
-  G0.shoe = new THREE.SphereGeometry(0.06, 14, 8); G0.shoe.scale(0.85, 0.62, 2.0);
+  G0.shoe = new THREE.SphereGeometry(0.06, 20, 12); G0.shoe.scale(0.85, 0.62, 2.0); G0.shoe.translate(0, 0, 0.012);
   G0.sole = new THREE.BoxGeometry(0.1, 0.02, 0.26);
   G0.hair = new THREE.SphereGeometry(0.12, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55); G0.hair.scale(0.9, 1.05, 1.02);
   G0.hairLong = new THREE.SphereGeometry(0.125, 16, 12, Math.PI * 0.15, Math.PI * 1.7, 0, Math.PI * 0.85); G0.hairLong.scale(0.92, 1.1, 1.05);
@@ -42,7 +82,7 @@ function geos() {
   G0.cap = new THREE.CylinderGeometry(0.125, 0.12, 0.07, 18); G0.visor = new THREE.CylinderGeometry(0.13, 0.13, 0.012, 18, 1, false, -Math.PI / 2, Math.PI);
   G0.skirt = lathe([[0.001, 0.08], [0.16, 0.08], [0.2, -0.2], [0.26, -0.55], [0.001, -0.55]], 18); G0.skirt.scale(1, 1, 0.8);
   G0.sari = lathe([[0.001, 0.08], [0.16, 0.08], [0.19, -0.3], [0.21, -0.85], [0.001, -0.85]], 18); G0.sari.scale(1, 1, 0.82);
-  G0.vest = lathe([[0.001, 0.02], [0.142, 0.02], [0.156, 0.16], [0.178, 0.3], [0.188, 0.4], [0.17, 0.48], [0.001, 0.48]], 18); G0.vest.scale(1, 1, 0.7);
+  G0.vest = sculptTorso(lathe([[0.001, 0.02], [0.14, 0.02], [0.148, 0.13], [0.16, 0.2], [0.176, 0.29], [0.188, 0.37], [0.194, 0.42], [0.19, 0.47], [0.001, 0.48]], 30)); G0.vest.scale(1.03, 1, 1.06);
   G0.hood = new THREE.SphereGeometry(0.135, 18, 12, Math.PI * 0.2, Math.PI * 1.6, 0, Math.PI * 0.75); G0.hood.scale(0.95, 1.08, 1.1);
   G0.shadow = new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2);
   return G0;
@@ -92,8 +132,8 @@ export function makeRig(o) {
     add(g.helmet, o.helmetMat ? mk(o.helmetMat, { rough: 0.3, metal: 0.4 }) : top, head, 0, 0.02, 0);
     for (const s of [-1, 1]) { const l = add(g.lens, mk(0xffffff, { rough: 0.1, mat: { emissive: new THREE.Color(o.lenses ?? 0xffffff), emissiveIntensity: 2.5 } }), head, s * 0.045, 0.035, 0.105); l.rotation.z = s * 0.25; l.rotation.y = s * 0.35; }
   } else {
-    add(g.head, skin, head); add(g.jaw, skin, head, 0, -0.05, 0.02); add(g.nose, skin, head, 0, 0.0, 0.112);
-    for (const s of [-1, 1]) { add(g.ear, skin, head, s * 0.098, 0.005, -0.005); const eye = add(g.eye, mk(0xf4f2ee, { rough: 0.2 }), head, s * 0.036, 0.025, 0.094, false); add(new THREE.SphereGeometry(0.008, 8, 6), mk(0x1a1410, { rough: 0.1 }), eye, 0, 0, 0.009, false); }
+    add(g.face, skin, head);
+    for (const s of [-1, 1]) { const eye = add(g.eye, mk(0xf4f2ee, { rough: 0.15 }), head, s * 0.035, 0.024, 0.092, false); add(g.iris || (g.iris = new THREE.SphereGeometry(0.0085, 10, 8)), mk(o.eyes ?? 0x3a2a1c, { rough: 0.05 }), eye, 0, 0, 0.009, false); }
     if (o.hood) add(g.hood, top, head, 0, 0.01, -0.01);
     else if (o.hairStyle !== 'bald') { add(o.hairStyle === 'long' ? g.hairLong : g.hair, hairM, head, 0, 0.012, -0.006).rotation.x = -0.12; if (o.hairStyle === 'bun') add(g.bun, hairM, head, 0, 0.06, -0.11); }
     if (o.headwear === 'custodian') { add(g.custodian, mk(0x10141c, { rough: 0.4 }), head, 0, 0.06, -0.005); add(new THREE.CircleGeometry(0.03, 8), mk(0xc0c4c8, { metal: 1, rough: 0.2 }), head, 0, 0.17, 0.112); }
@@ -103,14 +143,14 @@ export function makeRig(o) {
   const arm = (side) => {
     const sh = piv(chest, side * 0.215, 0.5, 0); add(g.shoulder, top, sh, side * 0.01, 0.0, 0);
     const a = piv(sh, side * 0.02, -0.02, 0); add(g.upper, o.sleeves === 'short' ? (add(new THREE.CylinderGeometry(0.068, 0.06, 0.12, 12), top, a, 0, -0.03, 0), skin) : top, a);
-    const f = piv(a, 0, -0.29, 0); add(g.fore, o.sleeves === 'long' || o.suit !== undefined ? top : skin, f);
+    const f = piv(a, 0, -0.29, 0); add(g.joint || (g.joint = new THREE.SphereGeometry(0.049, 14, 10)), o.sleeves === 'long' || o.suit !== undefined ? top : skin, f, 0, 0, 0, false); add(g.fore, o.sleeves === 'long' || o.suit !== undefined ? top : skin, f);
     const hm = o.gloves !== undefined ? mk(o.gloves, { rough: 0.4, metal: 0.2, mat: { emissive: new THREE.Color(o.accent ?? 0), emissiveIntensity: (o.accentGlow ?? 0) * 0.4 } }) : skin;
-    add(g.hand, hm, f, 0, -0.29, 0.005); add(g.thumb, hm, f, side * -0.03, -0.27, 0.025).rotation.z = side * 0.6;
+    add(side > 0 ? g.handL : g.handR, hm, f);
     return [a, f];
   };
   const leg = (side) => {
     const a = piv(body, side * 0.095, -0.05, 0); add(g.thigh, bottom, a);
-    const b = piv(a, 0, -0.41, 0); add(g.shin, bottom, b);
+    const b = piv(a, 0, -0.41, 0); add(g.knee || (g.knee = new THREE.SphereGeometry(0.061, 14, 10)), bottom, b, 0, 0, 0, false); add(g.shin, bottom, b);
     add(g.shoe, shoes, b, 0, -0.43, 0.05); add(g.sole, mk(0xd8d4cc, { rough: 0.9 }), b, 0, -0.465, 0.05, false);
     return [a, b];
   };

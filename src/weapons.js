@@ -13,7 +13,7 @@ export const WEAPONS = [
   { id: 'rifle', name: 'Assault Rifle', kind: 'hit', auto: true, dmg: 21, rate: 10, mag: 30, reload: 1.9, spread: [0.03, 0.007], range: 220, recoil: 0.013, knock: 1.5, sound: 'rifle', blurb: 'All-rounder with real reach.' },
   { id: 'shotgun', name: 'Pump Shotgun', kind: 'hit', auto: false, dmg: 14, pellets: 9, rate: 1.3, mag: 8, reload: 2.6, spread: [0.075, 0.06], range: 55, recoil: 0.06, knock: 9, sound: 'shotgun', blurb: 'Clears a room. Sends people flying.' },
   { id: 'minigun', name: 'Minigun', kind: 'hit', auto: true, dmg: 14, rate: 28, mag: 400, reload: 4, spread: [0.045, 0.03], range: 180, recoil: 0.004, knock: 2.5, spin: 0.55, heavy: 0.62, sound: 'minigun', blurb: 'Spins up, then shreds cars.' },
-  { id: 'sniper', price: 4000, name: 'Sniper Rifle', kind: 'hit', auto: false, dmg: 160, rate: 0.9, mag: 5, reload: 2.6, spread: [0.06, 0.0004], range: 1100, recoil: 0.09, knock: 7, pierce: 3, zoom: 8, zooms: [4, 8, 14], ballistic: 880, sound: 'sniper', blurb: 'Aim to scope in. Pierces three targets.' },
+  { id: 'sniper', price: 4000, name: 'Sniper Rifle', kind: 'hit', auto: false, dmg: 160, rate: 0.9, mag: 5, reload: 2.6, spread: [0.06, 0.0004], range: 1100, recoil: 0.09, knock: 7, pierce: 1, zoom: 8, zooms: [4, 8, 14], ballistic: 880, sound: 'sniper', blurb: 'Aim to scope in. Pierces three targets.' },
   { id: 'rocket', name: 'Rocket Launcher', kind: 'rocket', auto: false, dmg: 170, rate: 1.1, mag: 3, reload: 2.2, spread: [0.01, 0.002], speed: 75, blast: 9, recoil: 0.08, sound: 'rocket', blurb: 'One rocket, one very bad day.' },
   { id: 'swarm', price: 9000, name: 'Swarm Launcher', kind: 'swarm', auto: false, dmg: 95, rate: 0.9, mag: 3, reload: 2.6, spread: [0.2, 0.15], speed: 55, blast: 6, recoil: 0.05, sound: 'rocket', blurb: 'Four homing missiles lock onto cars, enemies and the helicopter.' },
   { id: 'grenade', price: 5000, name: 'Grenade Launcher', kind: 'grenade', auto: false, dmg: 130, rate: 1.8, mag: 6, reload: 2.8, spread: [0.02, 0.01], speed: 34, blast: 7.5, recoil: 0.05, sound: 'thump', blurb: 'Bouncing grenades. Bank them round corners.' },
@@ -188,27 +188,33 @@ export class Weapons {
         // a proper round for the close-up: brass case and copper tip, spinning, lit so it reads at night
         const r = new THREE.Group(), brass = new THREE.MeshStandardMaterial({ color: 0xd8a848, metalness: 0.9, roughness: 0.25, emissive: 0x6a4a10, emissiveIntensity: 0.8 }), copper = new THREE.MeshStandardMaterial({ color: 0xc8703a, metalness: 0.9, roughness: 0.2, emissive: 0x5a2a10, emissiveIntensity: 0.8 });
         const body = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.22, 16).rotateX(Math.PI / 2), copper), tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 16).rotateX(Math.PI / 2).translate(0, 0, 0.21), copper), ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.008, 6, 16), brass); ring.position.z = -0.08;
-        r.add(body, tip, ring); r.scale.setScalar(1.6); r.add(new THREE.PointLight(0xffd8a0, 6, 6)); G.scene.add(r); B.round = r; m.visible = false; this.bcam = { B, phase: 'fly', age: 0, target: n, head }; G.timeScale = clamp(t / 2.2, 0.03, 0.3); } }
+        r.add(body, tip, ring); r.scale.setScalar(1.6); G.scene.add(r); B.round = r; m.visible = false; this.bcam = { B, phase: 'pre', age: 0, target: n, head }; G.timeScale = 0.35; } }
   }
   updateBullets(dt) {
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const B = this.bullets[i]; B.t += dt; const T = Math.min(B.t, B.total);
       let k = 1; while (k < B.times.length - 1 && B.times[k] < T) k++; const t0 = B.times[k - 1], t1 = B.times[k], f = t1 > t0 ? (T - t0) / (t1 - t0) : 1;
       B.pos.lerpVectors(B.pts[k - 1], B.pts[k], Math.min(1, f)); B.dir.subVectors(B.pts[k], B.pts[k - 1]).normalize(); B.m.lookAt(_a.copy(B.pos).add(B.dir));
-      if (B.round) { B.round.position.copy(B.pos); B.round.lookAt(_a.copy(B.pos).add(B.dir)); B.round.rotateZ(B.t * 400); if (Math.random() < 0.6) G.vfx.emit('glow', _b.copy(B.pos).addScaledVector(B.dir, -0.3), { n: 1, speed: 0, life: 0.25, size: 0.35, color: 0xffd8a0 }); }
+      if (B.round) { B.round.position.copy(B.pos); B.round.lookAt(_a.copy(B.pos).add(B.dir)); B.round.rotateZ(B.t * 400); }
       // vapour trail: lingers and drifts, like real long-range shots
-      const seg = B.last.distanceTo(B.pos), n = Math.min(30, Math.ceil(seg / 2.5)); for (let j = 0; j < n; j++) G.vfx.emit('steam', _a.lerpVectors(B.last, B.pos, (j + Math.random()) / n), { n: 1, speed: 0.15, life: 1.4 + Math.random() * 0.6, size: 0.12, grow: 3 }); B.last.copy(B.pos);
+      const seg = B.last.distanceTo(B.pos), n = Math.min(30, Math.ceil(seg / (B.cam ? 6 : 2.5))), cp = G.camera.position; for (let j = 0; j < n; j++) { _a.lerpVectors(B.last, B.pos, (j + Math.random()) / n); if (B.cam && _a.distanceToSquared(cp) < 36) continue; G.vfx.emit('steam', _a, { n: 1, speed: 0.15, life: 1.4 + Math.random() * 0.6, size: B.cam ? 0.07 : 0.12, grow: 3 }); } B.last.copy(B.pos);
       while (B.hits.length && B.hits[0].t <= B.t) { const H = B.hits.shift(); this.impact(B.w, H.h, H.dir, B.from, false); this.sniperHit(H); }
-      if (B.t >= B.total) { G.scene.remove(B.m); if (B.round) G.scene.remove(B.round); this.bullets.splice(i, 1); if (this.bcam && this.bcam.B === B) { this.bcam.phase = 'after'; this.bcam.age = 0; G.timeScale = 0.18; } }
+      if (B.t >= B.total) { G.scene.remove(B.m); if (B.round) G.scene.remove(B.round); this.bullets.splice(i, 1); if (this.bcam && this.bcam.B === B) { this.bcam.phase = 'after'; this.bcam.age = 0; this.bcam.from = G.camera.position.clone(); G.timeScale = 0.12; } }
     }
     // bullet camera: after the hit, hold on the target in slow motion, then snap back
-    const bc = this.bcam; if (bc && G.player.bulletCam) G.player.bulletCam(dt, bc); if (bc) { bc.age += G.rawDt || 0.016; const skip = bc.age > 0.35 && (G.input.hit.attack || G.input.hit.jump);
-      if ((bc.phase === 'after' && bc.age > 1.1) || skip || bc.age > 6) { this.bcam = null; G.timeScale = 1; for (const B of this.bullets) B.cam = false; } }
+    const bc = this.bcam; if (bc && bc.phase === 'pre' && bc.age > 0.14) { bc.phase = 'fly'; bc.age = 0; G.timeScale = clamp(bc.B.total / 2.2, 0.03, 0.3); G.ui.flashSoft && G.ui.flashSoft(); }
+    if (bc && bc.phase !== 'pre' && G.player.bulletCam) G.player.bulletCam(dt, bc); if (bc) { bc.age += G.rawDt || 0.016; const skip = bc.age > 0.35 && (G.input.hit.attack || G.input.hit.jump);
+      if ((bc.phase === 'after' && bc.age > 1.8) || skip || bc.age > 6) { this.bcam = null; G.timeScale = 1; for (const B of this.bullets) B.cam = false; } }
   }
   // the hit: a big impact, a range read-out and a kill confirmation
   sniperHit(H) {
     const h = H.h, p = h.p;
-    if (h.type === 'npc') { const n = h.ent, head = p.y > n.pos.y + 1.52 * n.rig.root.scale.x; G.fx.burst(p, 0x8a1010, head ? 40 : 18, 6, 0.8, 0.7, 10, 0.16, _a.copy(H.dir).multiplyScalar(6)); G.vfx.emit('smoke', p, { n: 4, speed: 1, life: 1, size: 0.6, color: 0x5a1010 });
+    if (h.type === 'npc') { const n = h.ent, head = p.y > n.pos.y + 1.52 * n.rig.root.scale.x, cam = this.bcam && this.bcam.target === n;
+      G.vfx.blood(p, head ? 14 : 8, _a.copy(H.dir).multiplyScalar(-2), 2);                                    // entry
+      G.vfx.blood(p, head ? 46 : 28, _a.copy(H.dir).multiplyScalar(7).setY(1.2), 4, cam ? 10 : 4);           // exit spray and mist
+      G.vfx.emit('spark', p, { n: 6, speed: 4, life: 0.15, size: 0.06, color: 0xffd0a0 });
+      if (!n.dead || cam) { n.vel.addScaledVector(H.dir, cam ? 7 : 4); n.vel.y += cam ? 3 : 1.5; }
+      if (cam) G.shake = Math.max(G.shake, 0.4);
       G.ui.snipe && G.ui.snipe((head ? 'HEADSHOT' : n.dead ? 'KILL' : 'HIT') + ' · ' + Math.round(H.dist) + ' m', head || n.dead); }
     else if (h.type === 'world' || h.type === 'car') { G.vfx.emit('dust', p, { n: 10, speed: 4, life: 1.6, size: 1.0 }); G.vfx.emit('spark', p, { n: 14, speed: 9, life: 0.35, size: 0.1 }); G.vfx.shock(p, { radius: 1.2, color: 0xffe0b0, life: 0.2 }); }
     else if (h.type === 'water') G.fx.burst(p, 0xdff0ff, 24, 5, 0.9, 1.2, 14, 0.25, _a.set(0, 9, 0));
@@ -231,6 +237,7 @@ export class Weapons {
     for (const n of G.ents.npcs) { if (n.dead || (skip && skip.has(n))) continue; const s = n.rig.root.scale.x; const t = rayCapsule(o, d, n.pos.x, n.pos.y, n.pos.y + 1.8 * s, n.pos.z, 0.42 * s, best.t); if (t >= 0 && t < best.t) best = { t, type: 'npc', ent: n }; }
     for (const c of G.ents.cars) { if (c === G.player.car || (skip && skip.has(c))) continue; if (c.pos.distanceToSquared(o) > (best.t + 8) ** 2) continue; const t = rayCar(o, d, c, best.t); if (t >= 0 && t < best.t) best = { t, type: 'car', ent: c }; }
     const h = G.wanted.heli; if (h && !h.down) { _c.subVectors(h.pos, o); const tc = _c.dot(d); if (tc > 0 && tc < best.t + 8 && _c.lengthSq() - tc * tc < 6.5 * 6.5) best = { t: Math.max(0, tc - 3), type: 'heli' }; }
+    if (G.fauna) for (const hd of G.fauna.herds) for (const a of hd.members) { if (a.dead || a.pos.distanceToSquared(o) > (best.t + 4) ** 2) continue; const t = rayCapsule(o, d, a.pos.x, a.pos.y, a.pos.y + a.h, a.pos.z, a.r, best.t); if (t >= 0 && t < best.t) best = { t, type: 'animal', ent: a }; }
     if (G.air) for (const e of G.air.foes) { if (e.dead) continue; _c.subVectors(e.pos, o); const tc = _c.dot(d); if (tc > 0 && tc < best.t + 8 && _c.lengthSq() - tc * tc < 7 * 7) best = { t: Math.max(0, tc - 3), type: 'foe', ent: e }; }
     // water surface
     if (d.y < -1e-3 && o.y > 0) { const tw = -o.y / d.y; if (tw < best.t && Geo.height(o.x + d.x * tw, o.z + d.z * tw) < -0.3) best = { t: tw, type: 'water' }; }
@@ -355,7 +362,7 @@ export class Weapons {
     if (h.type === 'npc' && w.freeze && h.ent.frozen > 0) { G.fx.burst(h.p, 0xbfefff, 3, 2, 0.6, 0.5, 6, 0.1); return; }
     if (h.type === 'npc') {
       const n = h.ent, head = h.p.y > n.pos.y + 1.52 * n.rig.root.scale.x, k = head ? 2.4 : 1;
-      n.hit(dmg * k, d, (w.knock || 1) * (n.dead ? 2 : 1), 'player'); G.fx.burst(h.p, 0x8a1010, head ? 14 : 6, 3, 0.4, 0.5, 8, 0.1);
+      n.hit(dmg * k, d, (w.knock || 1) * (n.dead ? 2 : 1), 'player'); G.vfx.blood(h.p, head ? 16 : 8, _b.copy(d).multiplyScalar(2.5), 2.5, head ? 3 : 1);
       this.marker(n, head);
       if (w.pull && !n.dead) { const p = G.player.pos; n.vel.set(p.x - n.pos.x, 0, p.z - n.pos.z).normalize().multiplyScalar(17); n.vel.y = 6; G.vfx.beam('energy', muzzle.clone(), h.p.clone(), { width: 0.04, color: 0xd8d8d0, core: 0xffffff, life: 0.45 }); }
       if (w.freeze && !n.dead) { n.freeze(w.freeze); G.fx.burst(h.p, 0xbfefff, 6, 2, 0.6, 0.5, 6, 0.12); }
@@ -365,6 +372,7 @@ export class Weapons {
       if (w.pull) { const p = G.player.pos; c.vel.addScaledVector(_a.set(p.x - c.pos.x, 0, p.z - c.pos.z).normalize(), 14); G.vfx.beam('energy', muzzle.clone(), h.p.clone(), { width: 0.04, color: 0xd8d8d0, core: 0xffffff, life: 0.45 }); }
       if (w.freeze) { c.frozen = Math.max(c.frozen || 0, w.freeze * 1.5); G.fx.burst(h.p, 0xbfefff, 6, 2, 0.6, 0.5, 6, 0.12); } G.ui.hitmarker(false, false);
     } else if (h.type === 'heli') { G.wanted.hitHeli(dmg * 0.6); G.vfx.emit('spark', h.p, { n: 10, speed: 8, life: 0.35, size: 0.12 }); G.ui.hitmarker(!!(G.wanted.heli && G.wanted.heli.down), false); G.audio.ping && G.audio.ping(h.p); }
+    else if (h.type === 'animal') { G.fauna.hit(h.ent, dmg, d); }
     else if (h.type === 'foe') { G.air.hitFoe(h.ent, dmg * 0.7); G.vfx.emit('spark', h.p, { n: 10, speed: 8, life: 0.35, size: 0.12 }); G.ui.hitmarker(h.ent.dead, false); }
     else if (h.type === 'prop') { const q = h.ent; if (q.m < dmg * 4) G.props.knock(q, _c.copy(d).multiplyScalar(dmg * 0.12), h.p); G.fx.burst(h.p, 0xffe0a0, 5, 4, 0.2, 0.5, 10, 0.05); }
     else if (h.type === 'water') G.fx.burst(h.p, 0xdff0ff, 10, 3, 0.6, 0.9, 12, 0.2, _c.set(0, 5, 0));
@@ -381,7 +389,7 @@ export class Weapons {
     if (w.vortex && G.throwables && !w.burst) { G.throwables.vortex(p, w); return; }
     G.fx.explosion(p, w.blast / 8); G.ents.blast(p, w.blast, w.dmg, 13, null);
     const h = G.wanted.heli; if (h && !h.down && h.pos.distanceTo(p) < w.blast + 7) G.wanted.hitHeli(w.dmg * 1.2);
-    if (G.air && !w.enemy) G.air.blast(p, w);
+    if (G.air && !w.enemy) G.air.blast(p, w); if (G.fauna) G.fauna.blast(p, w.blast * 1.3, w.dmg);
     if (!w.enemy && G.ents.nearest(p, 80, n => n.kind === 'cop')) G.wanted.crime(1);
     const d = G.player.pos.distanceTo(p); if (d < w.blast + 3 && G.player.mode !== 'foot' && w.enemy) G.player.damage(w.dmg * (1 - d / (w.blast + 3)));
     if (d < w.blast && G.player.mode === 'foot') { G.player.damage(w.dmg * (w.enemy ? 0.7 : 0.35) * (1 - d / w.blast)); G.player.vel.addScaledVector(_a.subVectors(G.player.pos, p).normalize(), 12); }

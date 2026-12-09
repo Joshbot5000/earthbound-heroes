@@ -163,6 +163,7 @@ export class UI {
     $('arsGrid').innerHTML = WEAPONS.map(w => `<button class="wcard glass ${lo.includes(w.id) ? 'in' : ''} ${W.owns(w.id) ? '' : 'locked'}" data-w="${w.id}"><b>${w.name}${W.owns(w.id) ? '' : ' 🔒'}</b>${W.owns(w.id) ? '' : `<small>$${w.price.toLocaleString()} at a gun shop</small>`}<i>${w.blurb}</i><div class="st"><span>Damage</span>${bar(w.dmg * (w.pellets || 1), 240)}<span>Fire rate</span>${bar(w.rate, 28)}<span>Firepower</span>${bar(dps(w), 600)}<span>Range</span>${bar(rng(w), 500)}</div></button>`).join('');
     $('arsGrid').onclick = e => { const b = e.target.closest('.wcard'); if (!b) return; if (!W.owns(b.dataset.w)) { this.toast('Locked', 'Buy it at a gun shop (red $ on your radar)'); return; } const lo2 = W.loadout.slice(), id = b.dataset.w, at = lo2.indexOf(id); if (at >= 0) lo2[at] = lo2[this.arsSel - 1]; lo2[this.arsSel - 1] = id; W.setLoadout(lo2); this.arsSel = this.arsSel % 5 + 1; this.renderArsenal(); };
   }
+  flashSoft() { const h = $('flashOv'); h.style.transition = 'none'; h.style.opacity = 0.18; requestAnimationFrame(() => { h.style.transition = 'opacity .25s ease-out'; h.style.opacity = 0; }); }
   flashbang() { const h = $('flashOv'); h.style.transition = 'none'; h.style.opacity = 1; requestAnimationFrame(() => { h.style.transition = 'opacity 2.5s ease-in'; h.style.opacity = 0; }); }
   // hit read-out under the crosshair: HEADSHOT · 412 m
   snipe(text, big) { const e = $('snipe'); e.textContent = text; e.className = big ? 'big' : ''; e.style.transition = 'none'; e.style.opacity = 1; e.style.transform = 'translate(-50%,0) scale(1.15)'; requestAnimationFrame(() => { e.style.transition = 'opacity 1.6s ease-in 0.6s, transform .25s'; e.style.opacity = 0; e.style.transform = 'translate(-50%,0) scale(1)'; }); }
@@ -218,7 +219,7 @@ export class UI {
     const p = G.player, w = G.wanted; this.tAcc += dt;
     const W = G.weapons, cw = W && W.current;
     if (W) {
-      const scoped = cw && cw.zoom && p.fps && p.mode === 'foot' && !W.bcam; document.body.classList.toggle('scoped', !!scoped); document.body.classList.toggle('bcam', !!W.bcam);
+      const bcOn = W.bcam && W.bcam.phase !== 'pre', scoped = cw && cw.zoom && p.fps && p.mode === 'foot' && !bcOn; document.body.classList.toggle('scoped', !!scoped); document.body.classList.toggle('bcam', !!bcOn);
       $('scope').style.display = 'none'; $('scopeC').style.display = scoped ? 'block' : 'none'; if (scoped) this.scope(cw); $('cross').style.display = cw ? 'none' : ''; const xh = $('xhair'); xh.style.display = cw && !scoped ? 'block' : 'none';
       if (cw) { const g = 4 + (cw.spread[0] * (1 - W.aimK) + cw.spread[1] * W.aimK + W.bloom * 0.03) * 380; const [a, b2, c2, d2] = xh.children; a.style.top = (-g - 9) + 'px'; b2.style.top = g + 'px'; c2.style.left = (-g - 9) + 'px'; d2.style.left = g + 'px'; }
       $('wpn').style.display = cw ? 'block' : 'none';

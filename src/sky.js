@@ -2,6 +2,9 @@
 // and the weather is the real current weather there (cached; a climate model fills in offline).
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { Lensflare, LensflareElement } from 'three/examples/jsm/objects/Lensflare.js';
+const _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3(), _s3 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+function flareTex(draw) { const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d')); return new THREE.CanvasTexture(c); }
 import { G, clamp, lerp, smooth, damp, rad, hash2 } from './util.js';
 import { Geo } from './geo.js';
 
@@ -141,9 +144,16 @@ export class SkySystem {
     if (useMoon) { this.sun.color.setRGB(0.55, 0.68, 1); inten = 0.22 * sm.phase * (1 - c.cloud * 0.7) * smooth(0.03, 0.3, sm.moon.alt); }
     this.sun.intensity = inten; this.sun.castShadow = inten > 0.05;
     const tgt = G.player ? G.player.pos : cam.position;
-    const ld = dir.y > 0.05 ? dir : new THREE.Vector3(dir.x, 0.05, dir.z).normalize(), sc = this.sun.shadow.camera, texel = (sc.right - sc.left) / this.sun.shadow.mapSize.x;
-    const su = new THREE.Vector3().crossVectors(ld, new THREE.Vector3(0, 1, 0)); if (su.lengthSq() < 1e-6) su.set(1, 0, 0); su.normalize(); const sv = new THREE.Vector3().crossVectors(su, ld).normalize();
-    const pu = tgt.dot(su), pv = tgt.dot(sv), snapped = tgt.clone().addScaledVector(su, Math.round(pu / texel) * texel - pu).addScaledVector(sv, Math.round(pv / texel) * texel - pv);
+    const ld = dir.y > 0.05 ? dir : _s3.set(dir.x, 0.05, dir.z).normalize(), sc = this.sun.shadow.camera, texel = (sc.right - sc.left) / this.sun.shadow.mapSize.x;
+    const su = _s1.crossVectors(ld, _up); if (su.lengthSq() < 1e-6) su.set(1, 0, 0); su.normalize(); const sv = _s2.crossVectors(su, ld).normalize();
+    const pu = tgt.dot(su), pv = tgt.dot(sv), snapped = this._snap = (this._snap || new THREE.Vector3()).copy(tgt).addScaledVector(su, Math.round(pu / texel) * texel - pu).addScaledVector(sv, Math.round(pv / texel) * texel - pv);
+    // lens flare from the sun: a warm glow, a soft halo and a row of ghosts across the lens
+    if (!this.flare) { const glow = flareTex(x => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,250,235,1)'); g.addColorStop(0.15, 'rgba(255,230,180,0.7)'); g.addColorStop(1, 'rgba(255,200,140,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }),
+        ghost = flareTex(x => { const g = x.createRadialGradient(64, 64, 30, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,0.0)'); g.addColorStop(0.75, 'rgba(255,255,255,0.25)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }),
+        dot = flareTex(x => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
+      const f = this.flare = new Lensflare(); f.addElement(new LensflareElement(glow, 240, 0, new THREE.Color(0.75, 0.7, 0.62))); f.addElement(new LensflareElement(ghost, 120, 0.35, new THREE.Color(0.35, 0.45, 0.55)));
+      f.addElement(new LensflareElement(dot, 40, 0.55, new THREE.Color(0.5, 0.4, 0.25))); f.addElement(new LensflareElement(dot, 70, 0.75, new THREE.Color(0.25, 0.5, 0.35))); f.addElement(new LensflareElement(ghost, 160, 1.0, new THREE.Color(0.35, 0.3, 0.5))); this.scene.add(f); }
+    this.flare.position.copy(cam.position).addScaledVector(dir, 5000); this.flare.visible = !useMoon && dir.y > 0.01 && (c.cloud || 0) < 0.8 && !(G.player && G.player.fps) && !(G.weapons && G.weapons.bcam);
     this.sun.target.position.copy(snapped); this.sun.position.copy(snapped).addScaledVector(ld, 400);
     this.flash = Math.max(0, this.flash - dt * 4);
     if (w.thunder && Math.random() < dt * 0.12) { this.flash = 1; G.audio && G.audio.thunder(); }

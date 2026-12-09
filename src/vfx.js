@@ -92,6 +92,9 @@ const PRESET = {
   toxic: { tile: 2, add: true, c0: C(0x9dff4a, 0.5, 1.1), c1: C(0x1a8a10, 0, 1), grav: -1, drag: 1.5, spin: 1 },
   spore: { tile: 0, add: true, c0: C(0xc8ff60, 1, 2), c1: C(0x40ff20, 0, 1), grav: -0.4, drag: 1.2 },
   electric: { tile: 3, add: true, c0: C(0xdff6ff, 1, 3), c1: C(0x5ab8ff, 0, 2), grav: 0, drag: 3, spin: 20 },
+  // blood: dark droplets that fall and a soft mist, normally blended (never glowing)
+  blood: { tile: 0, add: false, c0: C(0x7a0808, 1), c1: C(0x3a0303, 0.6), grav: 9.8, drag: 0.5 },
+  bloodmist: { tile: 2, add: false, c0: C(0x8a1414, 0.38), c1: C(0x5a0a0a, 0), grav: -0.3, drag: 1.8, spin: 0.5 },
   ring: { tile: 7, add: true, c0: C(0xffffff, 1, 1.5), c1: C(0xffffff, 0, 1), grav: 0, drag: 0 },
 };
 
@@ -175,6 +178,8 @@ export class VFX {
       sys.spawn({ p: _a, v: _b, life, size, sizeEnd: size * (o.grow ?? (type === 'smoke' || type === 'steam' || type === 'dust' ? 3 : type === 'fire' ? 0.4 : 1)), c0, c1, grav: o.grav ?? P.grav, drag: o.drag ?? P.drag, spin: (Math.random() - 0.5) * 2 * (o.spin ?? P.spin ?? 0), tile: P.tile });
     }
   }
+  // a spray of blood: droplets along dir plus a little mist
+  blood(p, n, dir, speed = 3, mist = 0) { this.emit('blood', p, { n, speed, life: 0.9, size: 0.12, spread: 0.08, dir }); if (mist) this.emit('bloodmist', p, { n: mist, speed: 0.8, life: 1.8, size: 0.35, grow: 4, dir: dir ? _d.copy(dir).multiplyScalar(0.2) : null }); }
   // ---------- timed items ----------
   timed(life, fn, done) { this.items.push({ age: 0, life, fn, done }); }
   beam(kind, a, b, o = {}) {

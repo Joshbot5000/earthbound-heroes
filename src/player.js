@@ -387,8 +387,12 @@ export class Player {
   bulletCam(dt, bc) {
     const cam = G.camera; this.rig.root.visible = true; this.fps = false; cam.up.set(0, 1, 0);
     if (bc.phase === 'fly') { const B = bc.B, side = _a.set(B.dir.z, 0, -B.dir.x).normalize(); cam.position.copy(B.pos).addScaledVector(B.dir, -1.0).addScaledVector(side, 1.15).add(_b.set(0, 0.22, 0)); cam.lookAt(_c.copy(B.pos).addScaledVector(B.dir, 0.9)); }
-    else { const n = bc.target, a = (G.realTime || 0) * 0.6, c = _c.copy(n.pos).setY(n.pos.y + 1); cam.position.set(c.x + Math.sin(a) * 4.5, c.y + 1.2, c.z + Math.cos(a) * 4.5); cam.lookAt(c); }
-    const bf = bc.phase === 'fly' ? 42 : 55; if (Math.abs(cam.fov - bf) > 0.05) { cam.fov = bf; this.fov = bf; cam.updateProjectionMatrix(); }
+    else { // after the hit: drift from the bullet's last view into a slow, low orbit that follows the falling body
+      const n = bc.target, c = _c.copy(n.pos).setY(n.pos.y + 0.8), k = Math.min(1, bc.age / 0.45), e = k * k * (3 - 2 * k);
+      if (bc.a0 === undefined) { bc.a0 = Math.atan2(bc.from.x - c.x, bc.from.z - c.z); }
+      const a = bc.a0 + bc.age * 0.55, want = _a.set(c.x + Math.sin(a) * 3.2, c.y + 0.6, c.z + Math.cos(a) * 3.2);
+      cam.position.lerpVectors(bc.from, want, e); cam.lookAt(c); }
+    const bf = bc.phase === 'fly' ? 42 : 48; if (Math.abs(cam.fov - bf) > 0.05) { cam.fov = bf; this.fov = bf; cam.updateProjectionMatrix(); }
   }
   updateCamera(dt) {
     if (G.debugCam) { const c = G.debugCam; G.camera.position.set(c[0], c[1], c[2]); G.camera.lookAt(c[3], c[4], c[5]); return; }
@@ -400,7 +404,7 @@ export class Player {
     _a.copy(this.pos).setY(this.pos.y + (car ? 1.5 : 1.6)); this.camT.lerp(_a, 1 - Math.exp(-(car ? 14 : 22) * dt)); if (this.camT.distanceTo(_a) > 12) this.camT.copy(_a);
     const cp = Math.cos(this.camPitch), dir = _b.set(Math.sin(this.camYaw) * cp, Math.sin(this.camPitch), Math.cos(this.camYaw) * cp);
     // bullet camera on a sniper kill
-    if (W && W.bcam) return this.bulletCam(dt, W.bcam);
+    if (W && W.bcam && W.bcam.phase !== 'pre') return this.bulletCam(dt, W.bcam);
     // aiming a gun: true first person from your eyes; your hero and the gun are hidden, so nothing blocks the view
     const fps = !!w && aim > 0.55 && !this.dead && this.mode === 'foot'; this.fps = fps;
     if (this.mode === 'foot') this.rig.root.visible = !fps;

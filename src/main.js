@@ -55,7 +55,7 @@ async function boot() {
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); G.ctxLost = true; }, false);
   canvas.addEventListener('webglcontextrestored', () => { location.reload(); }, false);
   const scene = G.scene = new THREE.Scene(), camera = G.camera = new THREE.PerspectiveCamera(62, 1, 0.25, 60000);
-  let composer = null, bloom = null;
+  let composer = null, bloom = null, clampU = { value: 48 };
   if (q.bloom) {
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.msaa });
     composer = new EffectComposer(renderer, rt);
@@ -65,8 +65,8 @@ async function boot() {
       Object.assign(ao.configuration, { aoRadius: 3.5, distanceFalloff: 1.2, intensity: 2.2, halfRes: true, depthAwareUpsampling: true, gammaCorrection: false });
       composer.addPass(ao); G.aoPass = ao;
     } else composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = vec4(min(c.rgb, vec3(48.0)), c.a); }' }));
+    const clampPass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uMax: { value: 6 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D tDiffuse; uniform float uMax; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = vec4(min(c.rgb, vec3(uMax)), c.a); }' }); composer.addPass(clampPass); clampU = clampPass.uniforms.uMax;
     bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.6, 0.92); composer.addPass(bloom); composer.addPass(new OutputPass());
     // gentle grade: lift shadows a touch, warm highlights, vignette
     composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null }, uV: { value: 0.32 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -142,7 +142,7 @@ async function boot() {
   let last = performance.now(), acc = 0, frames = 0, dynT = 0, lowN = 0, highN = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    const raw = (now - last) / 1000; last = now; G.rawDt = Math.min(0.05, raw); const dt = G.rawDt * (G.timeScale || 1);
+    const raw = (now - last) / 1000; last = now; const r0 = Math.min(0.05, raw); G.sdt = G.sdt === undefined ? r0 : G.sdt + (r0 - G.sdt) * (r0 > G.sdt * 2.5 ? 0.25 : 0.5); G.rawDt = G.sdt; const dt = G.rawDt * (G.timeScale || 1);
     if (pendingResize) { pendingResize = false; resize(); }
     if (G.state === 'map') { G.ui.map.render(renderer); return; }
     G.realTime = (G.realTime || 0) + raw;
@@ -151,10 +151,10 @@ async function boot() {
     G.time += dt; const I = G.input; G.ui.poll();
     if (G.state === 'title') { I.mx = I.my = 0; I.lookX = dt * 0.12; I.lookY = (0.12 - G.player.camPitch) * dt; for (const k in I.hit) I.hit[k] = false; }
     G.player.update(dt); G.weapons.update(dt); G.powers.update(dt); G.ents.update(dt); G.bases.update(dt); G.nav.update(dt); G.air.update(dt); G.events.update(dt); G.fauna.update(dt); G.throwables.update(dt); G.shop.update(dt); G.wanted.update(dt); G.props.update(dt); Landmarks.update(dt);
-    G.world.update(G.player.pos.x, G.player.pos.z, mobile ? 5 : 7); G.sky.cityGlow = City.inside(G.player.pos.x, G.player.pos.z) ? 1 : Geo.urban(G.player.pos.x, G.player.pos.z); G.sky.update(dt, camera); G.world.setLighting(G.sky.night, G.powers.blackoutT > 0); setVehicleLights(G.sky.night);
+    G.world.update(G.player.pos.x, G.player.pos.z, mobile ? 4 : 5); G.sky.cityGlow = City.inside(G.player.pos.x, G.player.pos.z) ? 1 : Geo.urban(G.player.pos.x, G.player.pos.z); G.sky.update(dt, camera); G.world.setLighting(G.sky.night, G.powers.blackoutT > 0); setVehicleLights(G.sky.night);
     G.fx.update(dt); G.vfx.update(dt); G.audio.frame(dt); if (G.state === 'play') G.ui.frame(dt);
     I.lookX = I.lookY = 0; for (const k in I.hit) I.hit[k] = false;
-    if (bloom) { const n = G.sky.night; bloom.enabled = n > 0.15; bloom.strength = n * 0.6; bloom.threshold = 1.6 - n * 0.7; bloom.radius = 0.5; }
+    if (bloom) { const n = G.sky.night; bloom.enabled = true; clampU.value = 3 + n * 45; bloom.strength = 0.12 + n * 0.5; bloom.threshold = 1.35 - n * 0.45; bloom.radius = 0.45 + n * 0.1; }
     if (composer) composer.render(); else renderer.render(scene, camera);
     // dynamic resolution keeps the frame rate up on slower devices
     acc += raw; frames++;

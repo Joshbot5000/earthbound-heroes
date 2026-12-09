@@ -15,7 +15,7 @@ const SPECIES = {
 };
 let stripeTex = null;
 function stripes() { if (stripeTex) return stripeTex; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#f2f0e8'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#141414'; for (let i = 0; i < 8; i++) { x.beginPath(); x.moveTo(i * 8, 0); x.bezierCurveTo(i * 8 + 6, 20, i * 8 - 4, 44, i * 8 + 3, 64); x.lineTo(i * 8 + 7, 64); x.bezierCurveTo(i * 8, 44, i * 8 + 10, 20, i * 8 + 4, 0); x.fill(); } stripeTex = new THREE.CanvasTexture(c); stripeTex.wrapS = stripeTex.wrapT = THREE.RepeatWrapping; return stripeTex; }
-const geoCache = {};
+const geoCache = {}, _v = new THREE.Vector3();
 function animal(kind) {
   const S = SPECIES[kind], g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const col = S.col[Math.random() * S.col.length | 0], mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.9, map: S.stripes ? stripes() : null }), dark = new THREE.MeshStandardMaterial({ color: S.headCol ?? new THREE.Color(col).multiplyScalar(0.8), roughness: 0.9, map: S.stripes ? stripes() : null });
@@ -42,9 +42,9 @@ export class Fauna {
   spawn() {
     const p = G.player.pos; for (let tries = 0; tries < 6; tries++) {
       const a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 140, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, h = Geo.height(x, z);
-      if (h < 2 || Geo.urban(x, z) > 0.08 || (City.active && City.inside(x, z, 100)) || G.world.insideAny(new THREE.Vector3(x, h + 1, z))) continue;
+      if (h < 2 || Geo.urban(x, z) > 0.08 || (City.active && City.inside(x, z, 100)) || G.world.insideAny(_v.set(x, h + 1, z))) continue;
       const kind = this.speciesAt(x, z), S = SPECIES[kind], n = S.n[0] + (Math.random() * (S.n[1] - S.n[0]) | 0), herd = { kind, x, z, members: [] };
-      for (let i = 0; i < n; i++) { const m = animal(kind), ax = x + (Math.random() - 0.5) * 14, az = z + (Math.random() - 0.5) * 14; m.pos = new THREE.Vector3(ax, Geo.height(ax, az), az); m.yaw = Math.random() * 6.28; m.state = 'graze'; m.t = Math.random() * 4; m.phase = Math.random() * 6; m.sp = 0; G.scene.add(m.g); herd.members.push(m); }
+      for (let i = 0; i < n; i++) { const m = animal(kind), ax = x + (Math.random() - 0.5) * 14, az = z + (Math.random() - 0.5) * 14; m.pos = new THREE.Vector3(ax, Geo.height(ax, az), az); m.yaw = Math.random() * 6.28; m.state = 'graze'; m.h = S.leg + S.body[1] + S.neck * 0.5; m.r = Math.max(S.body[0], S.body[2]) * 0.42; m.hp = 40 + S.body[2] * 40; m.t = Math.random() * 4; m.phase = Math.random() * 6; m.sp = 0; G.scene.add(m.g); herd.members.push(m); }
       this.herds.push(herd); return;
     }
   }
@@ -55,7 +55,8 @@ export class Fauna {
       const herd = this.herds[h]; let far = true;
       for (const m of herd.members) {
         const dx = m.pos.x - p.x, dz = m.pos.z - p.z, d = Math.hypot(dx, dz); if (d < 450) far = false;
-        if (m.dead) continue; const S = SPECIES[herd.kind]; m.t -= dt;
+        if (m.dead) { if (m.fall < 1) { m.fall = Math.min(1, m.fall + dt * 2.2); m.g.rotation.z = m.fallDir * Math.PI / 2 * (1 - (1 - m.fall) ** 3); m.g.position.y = m.pos.y + 0.1 * Math.sin(m.fall * Math.PI); } continue; }
+        const S = SPECIES[herd.kind]; m.t -= dt;
         // scatter from the player, cars, gunfire and explosions nearby
         const scare = d < (G.player.mode === 'foot' ? 16 : 30) || (G.weapons && G.weapons.firedT < 0.3 && d < 60);
         if (scare) { m.state = 'flee'; m.t = 3 + Math.random() * 2; m.fy = Math.atan2(dx, dz) + (Math.random() - 0.5) * 0.8; }
@@ -63,17 +64,23 @@ export class Fauna {
         const want = m.state === 'flee' ? S.speed : m.state === 'walk' ? 1.2 : 0; m.sp = damp(m.sp, want, 3, dt);
         if (m.fy !== undefined) m.yaw += angDiff(m.yaw, m.fy) * Math.min(1, 3 * dt);
         const nx = m.pos.x + Math.sin(m.yaw) * m.sp * dt, nz = m.pos.z + Math.cos(m.yaw) * m.sp * dt, gh = Geo.height(nx, nz);
-        if (gh > 1 && !G.world.insideAny(new THREE.Vector3(nx, gh + 0.8, nz))) { m.pos.set(nx, gh, nz); } else { m.fy = m.yaw + Math.PI * 0.7; }
+        if (gh > 1 && !G.world.insideAny(_v.set(nx, gh + 0.8, nz))) { m.pos.set(nx, gh, nz); } else { m.fy = m.yaw + Math.PI * 0.7; }
         m.g.position.copy(m.pos); m.g.rotation.y = m.yaw;
         m.phase += dt * m.sp * 2.2; const sw = Math.sin(m.phase) * Math.min(0.6, m.sp * 0.08);
         m.legs[0].rotation.x = sw; m.legs[3].rotation.x = sw; m.legs[1].rotation.x = -sw; m.legs[2].rotation.x = -sw;
         m.neck.rotation.x = damp(m.neck.rotation.x, m.state === 'graze' ? 1.1 : 0, 3, dt); m.body.position.y = Math.abs(Math.sin(m.phase)) * Math.min(0.12, m.sp * 0.01);
         // run over or blown up
-        for (const c of G.ents.cars) if (Math.abs(c.vf) > 8 && c.pos.distanceTo(m.pos) < 2.5 && !m.dead) { m.dead = true; }
-        if (m.dead) { m.g.rotation.z = Math.PI / 2; m.sp = 0; m.state = 'dead'; m.t = 1e9; }
+        for (const c of G.ents.cars) if (Math.abs(c.vf) > 8 && c.pos.distanceTo(m.pos) < 2.5 && !m.dead) { this.kill(m, 0); }
       }
       if (far) { for (const m of herd.members) { G.scene.remove(m.g); freeTree(m.g, true); } this.herds.splice(h, 1); }
     }
   }
+  // shot, blown up or run over
+  hit(m, dmg, dir) { if (m.dead) return; m.hp -= dmg; _v.copy(m.pos).setY(m.pos.y + m.h * 0.7); G.vfx.blood(_v, 14, dir ? dir.clone().multiplyScalar(3) : null, 3, 2);
+    if (m.hp <= 0) this.kill(m, dir); else { m.state = 'flee'; m.t = 6; m.fy = Math.atan2(m.pos.x - G.player.pos.x, m.pos.z - G.player.pos.z); } G.ui.hitmarker(m.dead, false); }
+  kill(m, dir) { m.dead = true; m.sp = 0; m.state = 'dead'; m.t = 1e9; m.fall = 0; m.fallDir = dir && (dir.x * Math.cos(m.yaw) - dir.z * Math.sin(m.yaw)) < 0 ? -1 : 1;
+    // the rest of the herd bolts
+    for (const h of this.herds) for (const o of h.members) if (!o.dead && o.pos.distanceTo(m.pos) < 60) { o.state = 'flee'; o.t = 6; o.fy = Math.atan2(o.pos.x - m.pos.x, o.pos.z - m.pos.z) + (Math.random() - 0.5); } }
+  blast(p, r, dmg) { for (const h of this.herds) for (const m of h.members) if (!m.dead) { const d = m.pos.distanceTo(p); if (d < r) this.hit(m, dmg * (1 - d / r * 0.6), _v.subVectors(m.pos, p).normalize().clone()); } }
   clear() { for (const h of this.herds) for (const m of h.members) G.scene.remove(m.g); this.herds.length = 0; }
 }
