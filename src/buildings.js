@@ -254,7 +254,7 @@ export class MeshBuilder {
     // a projecting cornice under the roof line and a plinth at street level break up the hard box silhouette
     if (o.parapet !== false && H > 5) { const kind = B[3]; B[3] = 4; const r0 = rings[0], sg = AREA(r0) > 0 ? 1 : -1, top = y1 + parapet;
       this.ledge(r0, sg, top - 0.55, Math.min(0.55, 0.25 + H * 0.01), 0.55, col, B); this.ledge(r0, sg, y0 < g ? g - 0.3 : y0, 0.12, Math.min(1.1, H * 0.15) + (y0 < g ? 0.3 : 0), col, B); B[3] = kind; }
-    if (!roof) { this.flat(rings, y1, roofCol, B); return; }
+    if (!roof) { this.flat(rings, y1, roofCol, B); return { roof: 0, y1 }; }
     B[3] = 3; const { cx, cz, ux, uz, ha, hb } = ob, ov = 0.35, A2 = ha + ov, Bh = hb + ov, P = (a, b, y) => [cx + ux * a - uz * b, y, cz + uz * a + ux * b];
     const rh = Math.min(hb * (roof === 5 ? 1.1 : 0.85), roof === 4 ? hb : 8), top = y1 + rh;
         if (roof === 1) {        // gabled
@@ -277,6 +277,7 @@ export class MeshBuilder {
         this.poly([pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j)], roofCol, B);
       }
     }
+    return { roof, ob, rh, y1 };
   }
   // arbitrary planar polygon (convex), normal from winding; wall polygons get facade uvs
   poly(pts, col, B, hint) {

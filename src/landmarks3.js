@@ -53,7 +53,7 @@ export function detailedLandmarks(L) {
     const P = (a, bb, t) => new THREE.Vector3(a * Math.cos(t), 0, bb * Math.sin(t));
     // place a local-frame piece (x along the wall, z outward) at angle t on the ellipse (a, bb), at height y
     const frame = (a, bb, t0, t1, y, out = 0) => { const p0 = P(a, bb, t0), p1 = P(a, bb, t1), c = p0.clone().add(p1).multiplyScalar(0.5), tan = p1.clone().sub(p0), w = tan.length(); tan.normalize(); const nrm = new THREE.Vector3(tan.z, 0, -tan.x); if (nrm.dot(c) < 0) nrm.negate();
-      const m = M4().makeBasis(tan, UP, nrm); m.setPosition(c.x + nrm.x * out, y, c.z + nrm.z * out); return { m, w }; };
+      const xa = new THREE.Vector3(nrm.z, 0, -nrm.x), m = M4().makeBasis(xa, UP, nrm); m.setPosition(c.x + nrm.x * out, y, c.z + nrm.z * out); return { m, w }; };
     // the surviving outer ring runs round the north side (z < 0); the south side lost it in medieval earthquakes
     const intact = t => { const n = ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return n > Math.PI + 0.32 && n < 2 * Math.PI - 0.38; };
     const storeys = [[0, 10.5, 4.2, 7.1, 'tuscan'], [10.5, 11.8, 4.2, 6.6, 'ionic'], [22.3, 11.6, 4.2, 6.4, 'corinth']];
@@ -102,7 +102,20 @@ export function detailedLandmarks(L) {
     for (const t of [Math.PI + 0.32, 2 * Math.PI - 0.38]) { const p = P(A + 1, Bm + 1, t), sgn = t < 4.7 ? 1 : -1, tan = new THREE.Vector3(-A * Math.sin(t), 0, Bm * Math.cos(t)).normalize().multiplyScalar(sgn);
       const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(16, 0); sh.lineTo(0, 47); sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, { depth: 7, bevelEnabled: false }); g.translate(0, 0, -3.5); g.rotateY(Math.atan2(tan.x, tan.z) - Math.PI / 2); g.translate(p.x, 0, p.z); K.add(g, BR); }
     K.into(b);
-    for (let i = 0; i < 48; i++) { const t = i / 48 * Math.PI * 2; b.solids.push([Math.cos(t) * 90, Math.sin(t) * 74, 13, 13, 0, 46, t]); }
+    // collision that matches what is drawn: walls with walk-through ground-floor arches, every seating tier, the podium,
+    // the arena floor and the hypogeum walls. A solid is [x, z, width, depth, bottom, top, rotation].
+    const seg = (a, bb, t0, t1, depth, y0, y1, along0 = 0, along1 = 1) => { const p0 = P(a, bb, t0), p1 = P(a, bb, t1), q0 = p0.clone().lerp(p1, along0), q1 = p0.clone().lerp(p1, along1), c = q0.clone().add(q1).multiplyScalar(0.5), tx = q1.x - q0.x, tz = q1.z - q0.z, w = Math.hypot(tx, tz);
+      b.solids.push([c.x, c.z, w + 0.1, depth, y0, y1, Math.atan2(-tz, tx)]); };
+    for (let i = 0; i < N; i++) { const t0 = i / N * Math.PI * 2, t1 = (i + 1) / N * Math.PI * 2, keep = intact((t0 + t1) / 2), top2 = keep ? 34 : 24 + 10 * Math.abs(Math.sin(i * 1.7)) * (0.6 + 0.4 * Math.sin(i * 0.37));
+      if (keep) { seg(A - 1.2, Bm - 1.2, t0, t1, 2.4, 0, 10.5, 0, 0.17); seg(A - 1.2, Bm - 1.2, t0, t1, 2.4, 0, 10.5, 0.83, 1); seg(A - 1.2, Bm - 1.2, t0, t1, 2.4, 7.1, 47.1); }
+      else seg(A - 1.2, Bm - 1.2, t0, t1, 2.4, 0, 1.5 + 5 * Math.abs(Math.sin(i * 2.3)) * 0.4);
+      seg(A - 7, Bm - 7, t0, t1, 2.0, 0, 6.6, 0, 0.19); seg(A - 7, Bm - 7, t0, t1, 2.0, 0, 6.6, 0.81, 1); seg(A - 7, Bm - 7, t0, t1, 2.0, 6.4, top2); }
+    const T40 = 40; for (let k = 0; k < tiers; k++) { const f = (k + 0.5) / tiers, a = 50 + f * 28, bb = 34 + f * 28, y = 5 + (k + 1) / tiers * 22;
+      for (let i = 0; i < T40; i++) seg(a, bb, i / T40 * Math.PI * 2, (i + 1) / T40 * Math.PI * 2, 28 / tiers + 0.15, 0, y); }
+    for (let i = 0; i < T40; i++) seg(46.75, 30.75, i / T40 * Math.PI * 2, (i + 1) / T40 * Math.PI * 2, 6.6, 0, 5);
+    for (let x = 0; x < 43; x += 6) { const xc = x + 3, half = 27.5 * Math.sqrt(Math.max(0, 1 - (Math.min(xc + 3, 43.4) / 43.5) ** 2)); if (half > 1) b.solids.push([xc, 0, 6, half * 2, 0, 4.75, 0]); }
+    for (let k = -6; k <= 6; k++) { const z = k * 4, half = 43 * Math.sqrt(Math.max(0, 1 - (z / 27.3) ** 2)); if (half >= 4) b.solids.push([0, z, half * 2 - 2, 0.9, 0, 4.2 - Math.abs(k) * 0.08, 0]); }
+    for (let x = -38; x <= 38; x += 5) { const half = 27 * Math.sqrt(Math.max(0, 1 - (x / 43.2) ** 2)); if (half >= 3) b.solids.push([x, 0, 0.8, half * 2 - 2, 0, 3.6, 0]); }
     return b;
   }
 
@@ -112,7 +125,7 @@ export function detailedLandmarks(L) {
     const L = 108, D = 100, H1 = 6.2, H2 = 15.5, HT = 24;   // east front length (along z), depth (x), ground floor, upper floors, parapet top
     const fx = D / 2;                                         // the east front faces +x
     // the four wings round the quadrangle
-    const wing = (cx, cz, w, d) => { K.add(box(w, H1, d).translate(cx, H1 / 2, cz), RU); K.add(box(w, HT - H1 - 1.4, d).translate(cx, H1 + (HT - H1 - 1.4) / 2, cz), S); K.add(box(w - 2, 3, d - 2).translate(cx, HT + 0.5, cz), ROOF); b.solids.push([cx, cz, w, d, 0, HT, 0]); };
+    const wing = (cx, cz, w, d) => { K.add(box(w, H1, d).translate(cx, H1 / 2, cz), RU); K.add(box(w, HT - H1 - 1.4, d).translate(cx, H1 + (HT - H1 - 1.4) / 2, cz), S); K.add(box(w - 2, 3, d - 2).translate(cx, HT + 0.5, cz), ROOF); b.solids.push([cx, cz, w, d, 0, HT - 1.4, 0], [cx, cz, w - 2, d - 2, HT - 1, HT + 2, 0]); };
     wing(fx - 9, 0, 18, L); wing(-fx + 9, 0, 18, L * 0.95); wing(0, -L / 2 + 9, D - 36, 18); wing(0, L / 2 - 9, D - 36, 18);
     // the east front: projecting centre and end pavilions
     const pav = [[0, 26, 2.4], [-L / 2 + 9, 18, 1.6], [L / 2 - 9, 18, 1.6]];

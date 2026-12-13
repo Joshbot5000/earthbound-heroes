@@ -35,6 +35,18 @@ export function nearestWall(b, x, z, out) {
   }
   out.x = px; out.z = pz; return (px - x) * (px - x) + (pz - z) * (pz - z);
 }
+// the walkable top of a solid at (x, z): its flat top, or the sloping surface of a pitched roof
+export function topAt(b, x, z) {
+  if (!b.roofK) return b.maxy;
+  const o = b.ob, dx = x - o.cx, dz = z - o.cz, a = Math.abs(dx * o.ux + dz * o.uz), c = Math.abs(-dx * o.uz + dz * o.ux), A2 = o.ha + 0.35, Bh = o.hb + 0.35, rh = b.rh, k = b.roofK;
+  let f;
+  if (k === 1) f = 1 - c / Bh;                                          // gabled: ridge along the long axis
+  else if (k === 2) f = Math.min(1 - c / Bh, (A2 - a) / Bh);            // hipped
+  else if (k === 5) return b.y1 + Math.min(4, rh) * Math.max(0, Math.min(1, Math.min((Bh - c) / (Bh * 0.72), (A2 - a) / (Bh * 0.72))));   // mansard
+  else if (k === 3) f = Math.min(1 - a / A2, 1 - c / Bh);               // pyramidal
+  else { const rr = o.hb * 0.95, d = Math.hypot(dx, dz) / rr; return b.y1 + (d < 1 ? rr * Math.sqrt(1 - d * d) : 0); }   // dome
+  return b.y1 + rh * Math.max(0, Math.min(1, f));
+}
 export function insideSolid(b, x, z) { return b.rings ? insideRings(b.rings, x, z) : x > b.minx && x < b.maxx && z > b.minz && z < b.maxz; }
 // ray (o, d) against a prism: returns t or -1, writes normal to n
 export function rayPrism(b, o, d, tmax, n) {

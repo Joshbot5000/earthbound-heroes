@@ -9,7 +9,7 @@ import { City, BASE } from './city.js';
 import { region, regionFor } from './regions.js';
 import { makeFacadeTextures, facadeMaterial, MeshBuilder } from './buildings.js';
 import { cityMaterials, maskTexture, streetMeshes, bridgeSolids } from './citymesh.js';
-import { insideSolid, nearestWall, rayPrism } from './solid.js';
+import { insideSolid, nearestWall, rayPrism, topAt } from './solid.js';
 import { Landmarks } from './landmarks.js';
 
 const key = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
@@ -185,8 +185,9 @@ export class World {
     for (const b of ch.boxes) if (x + w / 2 > b.minx - 2 && x - w / 2 < b.maxx + 2 && z + d / 2 > b.minz - 2 && z - d / 2 < b.maxz + 2) return;
     const wall = wallIx ?? reg.walls[R() * reg.walls.length | 0], col = new THREE.Color(wall[2][R() * wall[2].length | 0]).multiplyScalar(0.9 + R() * 0.15);
     const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
-    ch.foot.push({ rings: [[x0, z0, x1, z0, x1, z1, x0, z1]], y0: g - 2, y1: g + h, g, col, roofCol: new THREE.Color(roofCol ?? reg.roofs[R() * reg.roofs.length | 0]), style: 8, tex: wall[1], seed: R(), roof: R() < 0.8 ? 1 : 2 });
-    ch.boxes.push({ minx: x0, maxx: x1, minz: z0, maxz: z1, miny: g - 2, maxy: g + h + 3 });
+    const bx = { minx: x0, maxx: x1, minz: z0, maxz: z1, miny: g - 2, maxy: g + h + 3 };
+    ch.foot.push({ rings: [[x0, z0, x1, z0, x1, z1, x0, z1]], y0: g - 2, y1: g + h, g, col, roofCol: new THREE.Color(roofCol ?? reg.roofs[R() * reg.roofs.length | 0]), style: 8, tex: wall[1], seed: R(), roof: R() < 0.8 ? 1 : 2, box: bx });
+    ch.boxes.push(bx);
   }
   farmstead(ch, R, x, z, reg) {
     this.house(ch, R, x, z, reg, 11, 8, 6);
@@ -206,8 +207,9 @@ export class World {
       const g = Geo.height((x0 + x1) / 2, (z0 + z1) / 2); if (g < 0.6) return;
       const col = new THREE.Color(wall[2][Math.floor(R() * wall[2].length)]).multiplyScalar(0.92 + R() * 0.16);
       let roof = 0; if (h < 16 && R() < reg.pitched) roof = R() < 0.6 ? 1 : 2; if (reg.mansard && h > 14 && h < 30 && R() < 0.85) roof = 5;
-      ch.foot.push({ rings: [[x0, z0, x1, z0, x1, z1, x0, z1]], y0: g - 4, y1: g + h, g, col, roofCol: new THREE.Color(reg.roofs[Math.floor(R() * reg.roofs.length)]), style: wall[0], tex: wall[1], seed: R(), shop: opts.shop, roof });
-      ch.boxes.push({ minx: x0, maxx: x1, minz: z0, maxz: z1, miny: g - 4, maxy: g + h + (roof ? 3 : 0.9) });
+      const bx = { minx: x0, maxx: x1, minz: z0, maxz: z1, miny: g - 4, maxy: g + h + (roof ? 3 : 0) };
+      ch.foot.push({ rings: [[x0, z0, x1, z0, x1, z1, x0, z1]], y0: g - 4, y1: g + h, g, col, roofCol: new THREE.Color(reg.roofs[Math.floor(R() * reg.roofs.length)]), style: wall[0], tex: wall[1], seed: R(), shop: opts.shop, roof, box: bx });
+      ch.boxes.push(bx);
       return ch.boxes[ch.boxes.length - 1];
     };
     for (let b = 0; b < 4; b++) {
@@ -303,7 +305,8 @@ export class World {
         if (c.hidden.has(i)) continue;
         const rings = []; for (let r = B.ringStart[i]; r < B.ringStart[i + 1]; r++) { const o = B.rings[r * 2], m = B.rings[r * 2 + 1]; rings.push(B.v.subarray(o * 2, (o + m) * 2)); }
         const look = this.realLook(c, reg, i);
-        mb.building({ rings, y0: BASE + (B.minh[i] > 0.5 ? B.minh[i] : -4), y1: BASE + B.hgt[i], g: BASE, col: look.col, roofCol: look.roof, style: look.style, tex: look.tex, seed: hash2(i, 3, 1), shop: look.shop, roof: B.roof[i], parapet: !far });
+        const info = mb.building({ rings, y0: BASE + (B.minh[i] > 0.5 ? B.minh[i] : -4), y1: BASE + B.hgt[i], g: BASE, col: look.col, roofCol: look.roof, style: look.style, tex: look.tex, seed: hash2(i, 3, 1), shop: look.shop, roof: B.roof[i], parapet: !far });
+        { const sd = City.solid(i); if (info) { sd.y1 = info.y1; sd.maxy = info.roof ? info.y1 + info.rh : info.y1; if (info.roof) { sd.roofK = info.roof; sd.ob = info.ob; sd.rh = info.rh; } } }
         n++;
         if (!far && reg.tanks && B.hgt[i] < 45 && !B.roof[i]) { const w = B.box[i * 4 + 2] - B.box[i * 4], d = B.box[i * 4 + 3] - B.box[i * 4 + 1], k = Math.floor(Math.min(3, w * d / 120)); for (let t = 0; t < k; t++) { const tx = B.box[i * 4] + c.ox + w * (0.3 + 0.4 * hash2(i, t, 1)), tz = B.box[i * 4 + 1] + c.oz + d * (0.3 + 0.4 * hash2(i, t, 2)); if (rings.length === 1 && insideSolid({ rings }, tx, tz)) tops.push([tx, BASE + B.hgt[i], tz, 0]); } }
         if (!far && c.region === 'us' && B.hgt[i] > 18 && B.hgt[i] < 110 && hash2(i, 7, 3) < 0.38) { const w = B.box[i * 4 + 2] - B.box[i * 4], d = B.box[i * 4 + 3] - B.box[i * 4 + 1]; if (w * d > 180) { const tx = B.box[i * 4] + c.ox + w * (0.25 + 0.5 * hash2(i, 1, 4)), tz = B.box[i * 4 + 1] + c.oz + d * (0.25 + 0.5 * hash2(i, 2, 4)); if (rings.length === 1 && insideSolid({ rings }, tx, tz)) { tops.push([tx, BASE + B.hgt[i], tz, 2]); tops.push([tx, BASE + B.hgt[i], tz, 3]); } } }
@@ -312,7 +315,7 @@ export class World {
     } else {
       // far chunks: merged perimeter blocks plus any detached buildings
       const list = far && ch.footFar ? ch.footFar.concat(ch.foot.filter(f => !f.perim)) : ch.foot;
-      for (const f of list) { mb.building({ ...f, parapet: !far && f.parapet }); n++; }
+      for (const f of list) { const info = mb.building({ ...f, parapet: !far && f.parapet }); n++; const bx = f.box; if (bx && info && !f.perim) { bx.y1 = info.y1; bx.maxy = info.roof ? info.y1 + info.rh : info.y1; if (info.roof) { bx.roofK = info.roof; bx.ob = info.ob; bx.rh = info.rh; } else bx.roofK = 0; } }
     }
     if (!n || mb.empty) return null;
     const m = new THREE.Mesh(mb.geometry(), this.facade(ch.regKey)); m.castShadow = true; m.receiveShadow = true;
@@ -465,12 +468,12 @@ export class World {
     out.grounded = false; out.wall = null; out.box = null; out.water = false;
     // two passes: being pushed out of one building can push you into the one sharing its wall
     for (let pass = 0; pass < 2; pass++) this.forBoxes(p.x - r, p.z - r, p.x + r, p.z + r, b => {
-      if (p.y >= b.maxy || p.y + h <= b.miny) return;
+      const top = topAt(b, p.x, p.z); if (p.y >= top || p.y + h <= b.miny) return;
       const inside = insideSolid(b, p.x, p.z), d2 = nearestWall(b, p.x, p.z, _n);
       if (!inside && d2 >= r * r) return;
-      if (p.y > b.maxy - 0.7 - Math.max(0, -v.y) * 0.035 && v.y <= 0.5 && (inside || d2 < r * r * 0.25)) { p.y = b.maxy; if (v.y < 0) v.y = 0; out.grounded = true; out.box = b; return; }
+      if (p.y > top - 0.7 - Math.max(0, -v.y) * 0.035 && v.y <= 0.5 && (inside || d2 < r * r * 0.25)) { p.y = top; if (v.y < 0) v.y = 0; out.grounded = true; out.box = b; return; }
       // feet level with the roof and only overhanging the edge: no wall to cling to - you simply step off
-      if (!inside && p.y > b.maxy - 0.45) return;
+      if (!inside && p.y > top - 0.45) return;
       let ox = p.x - _n.x, oz = p.z - _n.z; const d = Math.sqrt(d2) || 1e-6; ox /= d; oz /= d;
       if (inside) { ox = -ox; oz = -oz; p.x = _n.x + ox * r; p.z = _n.z + oz * r; } else { p.x = _n.x + ox * r; p.z = _n.z + oz * r; }
       const vn = v.x * ox + v.z * oz; if (vn < 0) { v.x -= vn * ox; v.z -= vn * oz; }
@@ -482,7 +485,7 @@ export class World {
     out.ground = g; return out;
   }
   // is this point inside any building (below its roof)?
-  insideAny(p, h = 1.8) { let hit = false; this.forBoxes(p.x - 0.01, p.z - 0.01, p.x + 0.01, p.z + 0.01, b => { if (!hit && p.y + 0.3 < b.maxy - 0.75 && p.y + h > b.miny && insideSolid(b, p.x, p.z)) hit = true; }); return hit; }
+  insideAny(p, h = 1.8) { let hit = false; this.forBoxes(p.x - 0.01, p.z - 0.01, p.x + 0.01, p.z + 0.01, b => { if (!hit && p.y + 0.3 < topAt(b, p.x, p.z) - 0.75 && p.y + h > b.miny && insideSolid(b, p.x, p.z)) hit = true; }); return hit; }
   // First hit along a ray against buildings and terrain.
   raycast(o, d, max, hit = {}) {
     let best = max, nx = 0, ny = 0, nz = 0, box = null;
