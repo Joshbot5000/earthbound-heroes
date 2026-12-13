@@ -72,11 +72,17 @@ export class Car {
   // a hit off-centre sets the car spinning
   spinFrom(x, z, speed) { const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), dx = x - this.pos.x, dz = z - this.pos.z, side = dx * fz - dz * fx, along = dx * fx + dz * fz; this.av += clamp(-side * along * speed * 0.02, -2.5, 2.5); }
   sync(dt) {
-    const r = this.m.root, p = this.pos, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); r.position.copy(p); r.rotation.y = this.yaw;
+    const r = this.m.root; if (r.rotation.order !== 'YXZ') r.rotation.order = 'YXZ';
+    const p = this.pos, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); r.position.copy(p); r.rotation.y = this.yaw;
     if (this.grounded && dt) {
       // body follows the slope of the ground under the wheels, smoothly
       const W = G.world, L = this.spec.wb, T = this.spec.track, hf = W.groundAt(p.x + fx * L, p.z + fz * L), hb = W.groundAt(p.x - fx * L, p.z - fz * L), hl = W.groundAt(p.x - fz * T, p.z + fx * T), hr = W.groundAt(p.x + fz * T, p.z - fx * T);
-      r.rotation.x = damp(r.rotation.x, clamp(-Math.atan2(hf - hb, 2 * L), -0.5, 0.5), 8, dt); r.rotation.z = damp(r.rotation.z, clamp(-Math.atan2(hr - hl, 2 * T), -0.4, 0.4), 8, dt);
+      r.rotation.x = damp(r.rotation.x, clamp(-Math.atan2(hf - hb, 2 * L), -0.5, 0.5), 30, dt); r.rotation.z = damp(r.rotation.z, clamp(-Math.atan2(hr - hl, 2 * T), -0.4, 0.4), 30, dt);
+      // the wheels always sit on the road: lift the body by however far the lowest wheel would sink into it
+      // with yaw applied first (order YXZ), a wheel 'a' metres forward and 'b' to the side sits at y + (-sin(rx)·a) + (sin(rz)·b)
+      const sx = Math.sin(r.rotation.x), sz = Math.sin(r.rotation.z); let lift = 0;
+      for (const [gl, a, b] of [[hf, L, 0], [hb, -L, 0], [hl, 0, -T], [hr, 0, T]]) lift = Math.max(lift, gl - (p.y - sx * a + sz * b));
+      r.position.y = p.y + clamp(lift, 0, 0.6);
     } else if (dt) { r.rotation.x += this.launch * dt; }
     if (dt) {
       // suspension: acceleration squat and cornering roll, filtered so frame-to-frame noise never shows
