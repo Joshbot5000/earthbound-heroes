@@ -7,6 +7,7 @@ import { G } from './util.js';
 import { Geo, CH } from './geo.js';
 import { City, BASE } from './city.js';
 import { moreLandmarks } from './landmarks2.js';
+import { detailedLandmarks } from './landmarks3.js';
 
 const M = 111320;
 const mats = {};
@@ -179,6 +180,8 @@ export const LANDMARKS = [
 
 // the rest of the catalogue, built from shared parametric pieces
 LANDMARKS.push(...moreLandmarks({ B, MAT, canvas, onion, dome, pediment, archFill, column, pyramid }));
+// detailed models replace the simpler versions of the same landmark
+{ const DL = detailedLandmarks({ B, MAT, canvas }); for (const d of LANDMARKS) { const X = DL[d.name]; if (!X) continue; if (X.extend) { const orig = d.build; d.build = I => X.extend(orig(I)); } else Object.assign(d, X); } }
 // mountains live in the terrain itself (so they stand on the horizon, and you can climb them); pads give land to landmarks the coarse world map leaves in the water
 for (const d of LANDMARKS) { if (d.terrain) Geo.features.push({ lat: d.lat, lon: d.lon, ...d.terrain }); if (d.pad) Geo.features.push({ lat: d.lat, lon: d.lon, r: d.pad.r, pad: d.pad.h }); }
 
