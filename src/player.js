@@ -51,7 +51,7 @@ export class Player {
     if (this.mode === 'car' && this.car && !this.car.dead) { this.car.damage(d * 1.1); G.ui.hurt(); return; }
     if (this.mode === 'air' && this.craft && !this.craft.dead) { G.air.hitCraft(this.craft, d); return; }
     if (this.iframes > 0 || this.dead) return;
-    if (this.armor > 0) { const a = Math.min(this.armor, d * 0.75); this.armor -= a; d -= a; } this.hp -= d * (this.hero.armor || 1); this.hurtT = 0; G.ui.hurt(); G.audio.hit(this.pos);
+    if (this.armor > 0) { const a = Math.min(this.armor, d * 0.75); this.armor -= a; d -= a; } this.hp -= d * (this.hero.armor || 1) * (1 - 0.07 * (G.progress ? G.progress.perk('vital') : 0)); this.hurtT = 0; G.ui.hurt(); G.audio.hit(this.pos);
     if (this.hp <= 0) { this.dead = true; this.respawnT = 3.5; this.endSwing(false); if (this.car) this.exitCar(true); G.ui.toast('Knocked out', 'Getting back up…'); }
   }
   // ---------- parachute ----------
@@ -116,7 +116,7 @@ export class Player {
       if (rising) this.vel.y += 7; if (h < 40) { this.vel.x *= 1.1; this.vel.z *= 1.1; }
       G.audio.whoosh();
       this.swingCD = 0.32;   // a beat of free flight before the next web fires
-      if (Math.hypot(this.vel.x, this.vel.z) > 14 && this.vel.y > -3 && Math.random() < 0.8) { const k = ['front', 'twist', 'back', 'side', 'double', 'spread', 'front', 'twist'].filter(x => x !== this.lastTrick); this.lastTrick = k[Math.random() * k.length | 0]; this.trick = { t: 0, kind: this.lastTrick, dur: this.lastTrick === 'double' ? 1.05 : this.lastTrick === 'spread' ? 0.9 : 0.8 }; }
+      if (Math.hypot(this.vel.x, this.vel.z) > 14 && this.vel.y > -3 && Math.random() < 0.8) { const k = ['front', 'twist', 'back', 'side', 'double', 'spread', 'front', 'twist'].filter(x => x !== this.lastTrick); this.lastTrick = k[Math.random() * k.length | 0]; G.progress && G.progress.trick(this.lastTrick); this.trick = { t: 0, kind: this.lastTrick, dur: this.lastTrick === 'double' ? 1.05 : this.lastTrick === 'spread' ? 0.9 : 0.8 }; }
     }
     this.lastSwingDir = S.dir;
   }
@@ -208,7 +208,7 @@ export class Player {
     if (!this.dead) {
       if (I.hit.melee || (I.hit.attack && !G.weapons.current)) this.attack();
       if (I.hit.throw) G.throwables.throw(); if (I.hit.tcycle) G.throwables.cycle();
-      if (I.hit.interact) { const sh = G.shop && G.shop.near(this.pos); if (sh) { G.shop.open(sh); return; } const ac = G.air && G.air.nearest(this.pos, 9); if (ac) { this.enterCraft(ac); return; } const c = this.nearestCar(); if (c) { this.enterCar(c); return; } }
+      if (I.hit.interact) { const jb = G.missions && !G.missions.active && G.missions.near(this.pos); if (jb) { G.missions.start(jb); return; } const sh = G.shop && G.shop.near(this.pos); if (sh) { G.shop.open(sh); return; } const ac = G.air && G.air.nearest(this.pos, 9); if (ac) { this.enterCraft(ac); return; } const c = this.nearestCar(); if (c) { this.enterCar(c); return; } }
       if (I.hit.dodge && this.dodgeT <= 0 && !this.swing) { const d = wl > 0.1 ? wish : _b.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); this.dodgeT = 0.3; this.iframes = Math.max(this.iframes, 0.42); v.x = d.x * 19; v.z = d.z * 19; if (this.grounded) v.y = 2.5; G.audio.whoosh(0.7); }
       for (let i = 0; i < 3; i++) if (I.hit['p' + (i + 1)]) P.cast(i);
     }
@@ -244,7 +244,7 @@ export class Player {
       else if (I.down.traverse && S.age > 0.5 && r.y > -0.32 && v.y > 1 && (r.x * v.x + r.z * v.z) > 0) this.endSwing(true);
       if (this.swing && !I.down.traverse) this.endSwing(true);
     } else if (this.grounded) {
-      if (this.dodgeT <= 0 && this.lungeT <= 0) { const W = G.weapons, cw = W.current, sp = (I.down.sprint && !(cw && W.aimK > 0.5) ? 13 : 7.5) * (this.swims ? 0.45 : 1) * (this.hero.speed || 1) * (cw && cw.heavy && W.firedT < 0.5 ? cw.heavy : 1) * (cw && W.aimK > 0.5 ? 0.6 : 1), k = 1 - Math.exp(-(wl > 0.05 ? 11 : 14) * dt); v.x += (wish.x * sp * wl - v.x) * k; v.z += (wish.z * sp * wl - v.z) * k; }
+      if (this.dodgeT <= 0 && this.lungeT <= 0) { const W = G.weapons, cw = W.current, sp = (I.down.sprint && !(cw && W.aimK > 0.5) ? 13 : 7.5) * (this.swims ? 0.45 : 1) * (this.hero.speed || 1) * (1 + 0.06 * (G.progress ? G.progress.perk('swing') : 0)) * (cw && cw.heavy && W.firedT < 0.5 ? cw.heavy : 1) * (cw && W.aimK > 0.5 ? 0.6 : 1), k = 1 - Math.exp(-(wl > 0.05 ? 11 : 14) * dt); v.x += (wish.x * sp * wl - v.x) * k; v.z += (wish.z * sp * wl - v.z) * k; }
     } else if (wl > 0.05 && this.dodgeT <= 0) {
       const along = v.x * wish.x + v.z * wish.z; if (along < 15) v.addScaledVector(wish, 26 * dt);
     }

@@ -36,7 +36,7 @@ export class Car {
       if (throttle * vf < -0.5) vf += throttle * 30 * dt; else vf += throttle * (throttle > 0 ? s.acc * (1 - clamp(vf / s.max, 0, 1) * 0.7) : 9) * dt;
       vf -= vf * 0.12 * dt + Math.sign(vf) * Math.min(Math.abs(vf), (throttle ? 0.3 : 2.2) * dt);
       if (handbrake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 16 * dt);
-      vf = clamp(vf, -13, s.max * (this.boost || 1));
+      vf = clamp(vf, -13, s.max * (this.boost || 1) * (G.player.car === this && G.progress ? 1 + 0.08 * G.progress.perk('drive') : 1));
       vs *= Math.exp(-(handbrake ? 1.4 : 6.5 - Math.min(3.5, Math.abs(vf) * 0.06)) * dt);
       this.yaw -= steer * (2.4 / (1 + Math.abs(vf) / 24)) * clamp(vf / 5, -1, 1) * dt * (handbrake ? 1.5 : 1) * (this.spec.len > 8 ? 0.55 : 1);
       fx = Math.sin(this.yaw); fz = Math.cos(this.yaw); this.vel.x = fx * vf - fz * vs; this.vel.z = fz * vf + fx * vs;
@@ -97,13 +97,13 @@ export class Car {
     if (this.m.bar) { const on = this.ai === 'cop' && !this.dead && this.emp <= 0, f = Math.floor(G.time * 6) % 2; this.m.bar[0].visible = on && !f; this.m.bar[1].visible = on && !!f; }
   }
   damage(d, x, z) {
-    if (this.dead) return; this.hp -= d * (this.spec.mass > 5000 ? 0.3 : 1);
+    if (this.dead) return; this.hp -= d * (this.spec.mass > 5000 ? 0.3 : 1) * (G.player.car === this && G.progress ? 1 - 0.08 * G.progress.perk('drive') : 1);
     if (x !== undefined && d > 3) { const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), dx = x - this.pos.x, dz = z - this.pos.z; dent(this.m, dx * fz - dz * fx, 0.7, dx * fx + dz * fz, Math.min(0.32, d * 0.01)); if (d > 12) G.fx.burst(_c.set(x, this.pos.y + 1, z), 0xcfe8ff, 10, 4, 0.6, 0.5, 14, 0.5); }
     if (this.hp <= 0) this.explode();
   }
   explode() {
     if (this.dead) return; this.dead = true; this.hp = 0; this.ai = 'none'; this.deadT = 0; this.m.paint.color.set(0x111111); this.m.paint.clearcoat = 0; this.m.paint.roughness = 1;
-    G.fx.explosion(_c.copy(this.pos).setY(this.pos.y + 1), 1.2); this.vy = 9; this.grounded = false; this.launch = (Math.random() - 0.5) * 6;
+    G.fx.explosion(_c.copy(this.pos).setY(this.pos.y + 1), 1.2); if (G.progress && G.player.car !== this && this.pos.distanceTo(G.player.pos) < 120) G.progress.wreck(this); this.vy = 9; this.grounded = false; this.launch = (Math.random() - 0.5) * 6;
     G.ents.blast(this.pos, 9, 70, 12, this); if (G.player.car === this) { G.player.exitCar(true); G.player.iframes = 1.2; G.ui.toast('Vehicle destroyed', 'You were thrown clear'); }
   }
   // lane-following traffic
@@ -490,7 +490,7 @@ export class Wanted {
     if (this.level > 0) { this.last.copy(G.player.pos); this.unseen = Math.min(this.unseen, 2); if (this.state !== 'pursuit') { this.state = 'pursuit'; this.searchT = 0; } }
   }
   clearAll(msg = true) {
-    if (this.level && msg) G.ui.toast('You lost them', 'Wanted level cleared'); this.heat = 0; this.level = 0; this.state = 'none'; this.seen = false; G.audio.siren(false);
+    if (this.level && msg) { G.ui.toast('You lost them', 'Wanted level cleared'); G.progress && G.progress.escape(this.level); } this.heat = 0; this.level = 0; this.state = 'none'; this.seen = false; G.audio.siren(false);
     for (const c of G.ents.cars) if (c.ai === 'cop') c.ai = G.world.isRoadChunk(c.pos.x, c.pos.z) || City.inside(c.pos.x, c.pos.z) ? 'leave' : 'none';
     if (this.heli) this.heli.leave = true;
   }

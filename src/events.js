@@ -9,7 +9,7 @@ import { City } from './city.js';
 const V = () => new THREE.Vector3(), _a = V();
 export class Events {
   constructor() { this.list = []; this.t = 6; this.cash = 0; try { this.cash = +(localStorage.getItem('eh.cash') || 0); } catch (e) { } }
-  pay(n, why) { this.cash += n; try { localStorage.setItem('eh.cash', this.cash); } catch (e) { } G.ui.toast(`+$${n.toLocaleString()}`, why); G.audio.ping && G.audio.ping(G.player.pos); }
+  pay(n, why, raw) { if (!raw && G.progress) n = Math.round(n * (1 + 0.12 * G.progress.perk('fortune'))); if (G.progress) G.progress.earned(n); this.cash += n; if (G.ui.floatText) G.ui.floatText(G.player.pos.clone().setY(G.player.pos.y + 2.6), `+$${n.toLocaleString()}`, '#7dff9a', 1.1); try { localStorage.setItem('eh.cash', this.cash); } catch (e) { } G.ui.toast(`+$${n.toLocaleString()}`, why); G.audio.ping && G.audio.ping(G.player.pos); }
   spot(min, max) { const E = G.ents, p = G.player.pos; return City.active && City.inside(p.x, p.z) ? E.cityRoadSpot(min, max) : E.roadSpot(min, max); }
   start() {
     const p = G.player.pos, urban = (City.active && City.inside(p.x, p.z)) || Geo.urban(p.x, p.z) > 0.15;

@@ -199,7 +199,7 @@ export class UI {
     if (W.reloadT > 0) { x.font = '800 14px system-ui'; x.fillStyle = '#ffd24a'; x.fillText('RELOADING', cx, cy - R * 0.55); } else { x.font = '700 12px ui-monospace, monospace'; x.fillStyle = 'rgba(220,240,230,.8)'; x.textAlign = 'left'; x.fillText(`${W.ammo[w.id]} / ${w.mag}`, cx - R * 0.55, cy - R * 0.5); }
     x.shadowBlur = 0;
   }
-  hurt() { const h = $('hurt'); h.style.opacity = 1; clearTimeout(this.hT); this.hT = setTimeout(() => h.style.opacity = 0, 180); }
+  hurt() { if (G.grade) G.grade.uHurt.value = Math.min(1, G.grade.uHurt.value + 0.45); const h = $('hurt'); h.style.opacity = 1; clearTimeout(this.hT); this.hT = setTimeout(() => h.style.opacity = 0, 180); }
   poll() {
     if (G.input.hit.aimToggle) { G.input.hit.aimToggle = false; this.toggleAim(); }
     const I = G.input, k = this.keys; let mx = (k.rt ? 1 : 0) - (k.lf ? 1 : 0), my = (k.up ? 1 : 0) - (k.dn ? 1 : 0);
@@ -233,8 +233,8 @@ export class UI {
     if (this.tAcc < 0.2) return; this.tAcc = 0;
     const st = $('stars'); for (let i = 0; i < 6; i++) st.children[i].className = i < w.level ? (i === 5 ? 'on six' : 'on') : ''; st.className = w.state === 'search' ? 'search' : ''; st.style.display = w.level ? 'flex' : 'none';
     const air = p.mode === 'air', car = p.mode === 'car'; document.body.classList.toggle('flying', air && !!p.craft); $('speedo').style.display = car || air ? 'block' : 'none'; if (car) $('speedo').firstChild.textContent = Math.round(Math.abs(p.car.vf) * 3.6); else if (air && p.craft) $('speedo').firstChild.textContent = Math.round(p.craft.speed * 3.6) + ' · ' + Math.round(p.craft.pos.y - G.world.groundAt(p.craft.pos.x, p.craft.pos.z)) + 'm';
-    const shop = p.mode === 'foot' && G.shop && G.shop.near(p.pos), plane = p.mode === 'foot' && G.air && G.air.nearest(p.pos, 9), near = !car && !air && (shop || plane || p.nearestCar()), pr = $('prompt'); $('t-use').style.display = (near || car || air) ? 'grid' : 'none'; $('t-use').textContent = car || air ? 'EXIT' : shop ? 'SHOP' : plane ? 'FLY' : 'CAR';
-    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out    V · Cockpit view    Shift · Boost' + (p.craft && p.craft.T.cannon ? '    Q · Missile    R · Flares' : '') : car ? 'F · Leave car    E · Leap out' : shop ? `F · Enter ${shop.kind === 'gun' ? 'gun' : 'clothes'} shop` : plane ? 'F · Steal aircraft' : 'F · Drive';
+    const job = p.mode === 'foot' && G.missions && !G.missions.active && G.missions.near(p.pos), shop = !job && p.mode === 'foot' && G.shop && G.shop.near(p.pos), plane = p.mode === 'foot' && G.air && G.air.nearest(p.pos, 9), near = !car && !air && (job || shop || plane || p.nearestCar()), pr = $('prompt'); $('t-use').style.display = (near || car || air) ? 'grid' : 'none'; $('t-use').textContent = car || air ? 'EXIT' : job ? 'START' : shop ? 'SHOP' : plane ? 'FLY' : 'CAR';
+    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out    V · Cockpit view    Shift · Boost' + (p.craft && p.craft.T.cannon ? '    Q · Missile    R · Flares' : '')             : car ? 'F · Leave car    E · Leap out' : job ? `F · Start ${job.kind.toUpperCase()} contract` : shop ? `F · Enter ${shop.kind === 'gun' ? 'gun' : 'clothes'} shop` : plane ? 'F · Steal aircraft' : 'F · Drive';
     const lat = Geo.toLat(p.pos.z), lon = Geo.toLon(p.pos.x), nc = Geo.nearestCity(lat, lon), c = nc.city, sea = Geo.land(lat, lon) < 0.5;
     const inCity = c && nc.km < Geo.cityRadiusKm(c[3]);
     const real = City.inside(p.pos.x, p.pos.z), street = real ? City.roadName(p.pos.x, p.pos.z) : '', lm = Landmarks.nearest(p.pos.x, p.pos.z, 160);
@@ -317,6 +317,12 @@ export class UI {
     if (G.events) for (const e of G.events.markers()) { const [a0, c0] = T(e.x, e.z); let a = a0, c = c0; if (round) { const dd = Math.hypot(a - W / 2, c - H / 2); if (dd > W / 2 - 10) { a = W / 2 + (a - W / 2) / dd * (W / 2 - 10); c = H / 2 + (c - H / 2) / dd * (W / 2 - 10); } }
       x.fillStyle = '#ff3a4a'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, c, 7 + Math.sin((G.realTime || 0) * 6) * 1.5, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.font = '900 11px system-ui'; x.textAlign = 'center'; x.fillText('!', a, c + 4);
       if (!round) { x.font = '600 13px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(e.title, a, c - 13); x.fillStyle = '#ffb0b8'; x.fillText(e.title, a, c - 13); } }
+    if (G.missions) { const M = G.missions, pinE = (a, c, m) => { if (!round) return [a, c]; const dd = Math.hypot(a - W / 2, c - H / 2); return dd > W / 2 - m ? [W / 2 + (a - W / 2) / dd * (W / 2 - m), H / 2 + (c - H / 2) / dd * (W / 2 - m)] : [a, c]; }, CI = { hit: ['#ff4a5a', '⌖'], rush: ['#ffd24a', '◎'], boost: ['#5ac8ff', '⛟'], holdout: ['#b07aff', '⛨'] };
+      const dot = (wx, wz, col, ic, r, lbl) => { const [a, c] = pinE(...T(wx, wz), r + 2); x.fillStyle = col; x.strokeStyle = '#0a0c12'; x.lineWidth = 2.5; x.beginPath(); x.arc(a, c, r, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#0a0c12'; x.font = `900 ${r + 3}px system-ui`; x.textAlign = 'center'; x.fillText(ic, a, c + r * 0.45);
+        if (!round && lbl) { x.font = '700 13px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.7)'; x.strokeText(lbl, a, c - r - 5); x.fillStyle = col; x.fillText(lbl, a, c - r - 5); } };
+      if (!M.active) for (const q of M.givers) dot(q.x, q.z, CI[q.kind][0], CI[q.kind][1], 8 + Math.sin((G.realTime || 0) * 5) * 1.2, q.kind[0].toUpperCase() + q.kind.slice(1) + ' contract');
+      const A = M.active; if (A && A.where) { const pulse = 9 + Math.sin((G.realTime || 0) * 7) * 2; dot(A.where.x, A.where.z, A.info.col, A.info.icon, pulse, 'Objective'); if (A.kind === 'rush') for (let i = A.next + 1; i < A.rings.length; i++) { const [a, c] = T(A.rings[i].position.x, A.rings[i].position.z); x.fillStyle = 'rgba(255,210,74,.6)'; x.beginPath(); x.arc(a, c, 4, 0, 7); x.fill(); }
+        if (A.kind === 'holdout') for (const n of A.npcs) if (!n.dead) { const [a, c] = T(n.pos.x, n.pos.z); x.fillStyle = '#ff3a4a'; x.beginPath(); x.arc(a, c, 4, 0, 7); x.fill(); } } }
     if (G.nav) G.nav.draw(x, T, k, round);
     const [ax, az] = T(px, pz); x.translate(ax, az);
     x.rotate(-p.camYaw); x.fillStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, round ? W / 2 : 70, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); x.fill(); x.rotate(p.camYaw);

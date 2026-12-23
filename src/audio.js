@@ -46,6 +46,9 @@ export class Audio {
   crash(p, s) { const v = this.vol(p) * clamp(s / 20, 0.2, 1); this.noise(0.4, 0.6 * v, 1800, 'lowpass', 150); this.tone(90, 0.25, 'sawtooth', 0.15 * v, 40); }
   boom(p, k = 1) { const v = this.vol(p) * k; this.noise(1.1, 0.9 * v, 900, 'lowpass', 50); this.tone(55, 0.8, 'sine', 0.7 * v, 22); }
   shatter(p) { const v = this.vol(p); this.noise(0.3, 0.3 * v, 5000, 'highpass'); this.tone(2400, 0.2, 'triangle', 0.06 * v, 5200); }
+  // reward sounds: a bright arpeggio for level-ups and medals, a rising chime for each combo step
+  fanfare(k = 1) { if (!this.ctx) return; [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => { this.tone(f, 0.32, 'triangle', 0.12 * k); this.tone(f * 2, 0.2, 'sine', 0.04 * k); }, i * 90)); setTimeout(() => this.tone(1568, 0.6, 'triangle', 0.08 * k, 1580), 360); }
+  combo(m) { if (!this.ctx) return; const f = 440 * Math.pow(2, Math.min(m, 12) / 6); this.tone(f, 0.12, 'triangle', 0.09); setTimeout(() => this.tone(f * 1.5, 0.16, 'sine', 0.06), 50); }
   thunder() { this.noise(2.6, 0.7, 260, 'lowpass', 40); }
   door() { this.noise(0.08, 0.3, 300); }
   deny() { this.tone(160, 0.12, 'square', 0.07, 120); }

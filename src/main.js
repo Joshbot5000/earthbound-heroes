@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { G, clamp, isTouch } from './util.js';
+import { G, clamp, damp, isTouch } from './util.js';
 import { Geo } from './geo.js';
 import { SkySystem } from './sky.js';
 import { World } from './world.js';
@@ -27,6 +27,9 @@ import { Events } from './events.js';
 import { Fauna } from './fauna.js';
 import { Throwables } from './throw.js';
 import { Shops } from './shop.js';
+import { Progress } from './progress.js';
+import { Missions } from './missions.js';
+import { installHud } from './hudfx.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { FXAAPass } from 'three/examples/jsm/postprocessing/FXAAPass.js';
 import { N8AOPass } from 'n8ao';
@@ -68,9 +71,26 @@ async function boot() {
     const clampPass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uMax: { value: 6 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform sampler2D tDiffuse; uniform float uMax; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = vec4(min(c.rgb, vec3(uMax)), c.a); }' }); composer.addPass(clampPass); clampU = clampPass.uniforms.uMax;
     bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.6, 0.92); composer.addPass(bloom); composer.addPass(new OutputPass());
-    // gentle grade: lift shadows a touch, warm highlights, vignette
-    composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null }, uV: { value: 0.32 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform sampler2D tDiffuse; uniform float uV; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - 0.5; float v = 1.0 - uV * dot(d, d) * 2.2; vec3 g = c.rgb * v; g = mix(g, g * vec3(1.03, 1.0, 0.96), smoothstep(0.4, 1.0, dot(g, vec3(0.33)))); float l = dot(g, vec3(0.2126, 0.7152, 0.0722)); g = mix(vec3(l), g, 1.12); g = clamp((g - 0.5) * 1.07 + 0.5 - 0.012, 0.0, 1.0); gl_FragColor = vec4(g, c.a); }' }));
+    // the grade: a filmic curve, warm highlights and cool shadows, vignette and fine grain; and the feel layer on top of it:
+    // speed (radial blur and lens fringing at the edges when you swing, dive or drive fast), hurt (a red pulse from the edges)
+    // and punch (a short contrast kick on every takedown)
+    const gradePass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uV: { value: 0.32 }, uSpeed: { value: 0 }, uHurt: { value: 0 }, uPunch: { value: 0 }, uT: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uV, uSpeed, uHurt, uPunch, uT; varying vec2 vUv;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec2 d = vUv - 0.5; float r2 = dot(d, d); vec4 c = texture2D(tDiffuse, vUv);
+          if (uSpeed > 0.01) { float k = uSpeed * smoothstep(0.03, 0.25, r2) * 0.06; vec3 acc = c.rgb;
+            for (int i = 1; i <= 6; i++) { float f = float(i) / 6.0; acc += texture2D(tDiffuse, vUv - d * k * f).rgb; } c.rgb = acc / 7.0;
+            vec2 o = d * k * 0.35; c.r = mix(c.r, texture2D(tDiffuse, vUv + o).r, 0.6); c.b = mix(c.b, texture2D(tDiffuse, vUv - o).b, 0.6); }
+          float v = 1.0 - (uV + uSpeed * 0.25) * r2 * 2.2; vec3 g = c.rgb * v;
+          float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
+          g = mix(g, g * vec3(1.04, 1.0, 0.94), smoothstep(0.4, 1.0, l)); g = mix(g, g * vec3(0.95, 1.0, 1.06), 1.0 - smoothstep(0.0, 0.35, l));
+          g = mix(vec3(l), g, 1.12 + uPunch * 0.3); g = clamp((g - 0.5) * (1.07 + uPunch * 0.25) + 0.5 - 0.012, 0.0, 1.0);
+          g = g * g * (3.0 - 2.0 * g) * 0.18 + g * 0.82;
+          g = mix(g, vec3(0.75, 0.02, 0.03), uHurt * smoothstep(0.08, 0.5, r2) * 0.7);
+          g += (h(vUv * 1000.0 + uT) - 0.5) * 0.018;
+          gl_FragColor = vec4(g, c.a); }` });
+    composer.addPass(gradePass); G.grade = gradePass.uniforms;
     if (!q.msaa || q.ao) composer.addPass(new FXAAPass());   // smooth jagged edges where hardware multisampling is off
   }
   if (qs.get('debug')) G.forceResize = () => { pendingResize = true; };
@@ -78,12 +98,12 @@ async function boot() {
   addEventListener('resize', () => { pendingResize = true; }); addEventListener('orientationchange', () => setTimeout(() => { pendingResize = true; }, 200));
 
   G.audio = new Audio(); G.fx = new FX(scene); G.vfx = new VFX(scene); G.renderer = renderer; G.sky = new SkySystem(scene, renderer, mobile); G.world = new World(scene, q);
-  G.props = new Props(scene, q); G.ents = new Ents(q); G.wanted = new Wanted(); G.bases = new Bases(); G.nav = new Nav(scene); G.air = new Air(); G.events = new Events(); G.fauna = new Fauna(); G.throwables = new Throwables(); G.shop = new Shops(); G.settings = { assist: true }; try { Object.assign(G.settings, JSON.parse(localStorage.getItem('eh.settings')) || {}); } catch (e) { } G.ui = new UI(); G.player = new Player(HEROES); G.powers = new Powers(); G.weapons = new Weapons(); G.weapons.select(0);
+  G.props = new Props(scene, q); G.ents = new Ents(q); G.wanted = new Wanted(); G.bases = new Bases(); G.nav = new Nav(scene); G.air = new Air(); G.events = new Events(); G.fauna = new Fauna(); G.throwables = new Throwables(); G.shop = new Shops(); G.settings = { assist: true }; try { Object.assign(G.settings, JSON.parse(localStorage.getItem('eh.settings')) || {}); } catch (e) { } G.progress = new Progress(); G.missions = new Missions(); G.ui = new UI(); installHud(G.ui); G.player = new Player(HEROES); G.powers = new Powers(); G.weapons = new Weapons(); G.weapons.select(0);
   if (qs.get('t')) G.sky.timeOffset = +qs.get('t');
 
   G.setHero = i => { G.player.setHero(i); G.ui.setHero(HEROES[i], i); G.weapons && G.weapons.attachModel(G.weapons.current); };
   G.cycleHero = () => { if (G.player.mode !== 'foot') return; G.setHero((G.player.heroIndex + 1) % HEROES.length); const h = G.player.hero; G.ui.toast(`${h.name} · ${h.title}`, `${h.traverse}: ${h.tip}`); G.fx.burst(G.player.pos.clone().setY(G.player.pos.y + 1), h.rope, 40, 6, 0.6, 1.4); };
-  G.onDefeat = n => { G.stats.defeated++; if (n.kind === 'thug') { G.stats.renown += n.heavy ? 25 : 10; G.player.energy = Math.min(100, G.player.energy + 12); } };
+  G.onDefeat = n => { G.stats.defeated++; if (G.progress && !n.prog) { n.prog = true; G.progress.kill(n, n.lastHead, n.pos.distanceTo(G.player.pos)); } if (n.kind === 'thug') { G.stats.renown += n.heavy ? 25 : 10; G.player.energy = Math.min(100, G.player.energy + 12); } };
   G.onGangCleared = () => { G.stats.crews++; G.stats.renown += 100; G.ui.toast('Crew cleared', '+100 renown'); };
   G.onOrb = n => { G.stats.orbs += n; G.stats.renown += 20 * n; G.player.energy = 100; G.ui.toast('Signal shard recovered', `${G.stats.orbs} found · they sit on tall rooftops`); G.audio.power(2, 2); };
   // put the world down at lat/lon; inside a real city, its map data is loaded first
@@ -117,7 +137,7 @@ async function boot() {
       if (after) after(city); persist(); $('loading').style.opacity = 0; setTimeout(() => $('loading').style.display = 'none', 500);
     }, 60);
   };
-  const setState = s => { G.state = s; $('shop').classList.toggle('on', s === 'shop'); $('hud').classList.toggle('on', s === 'play'); $('title').classList.toggle('on', s === 'title'); $('mapScreen').classList.toggle('on', s === 'map'); $('pause').classList.toggle('on', s === 'pause'); $('lmap').classList.toggle('on', s === 'lmap'); $('arsenal').classList.toggle('on', s === 'arsenal'); if (s !== 'play' && document.pointerLockElement) document.exitPointerLock(); };
+  const setState = s => { G.state = s; $('shop').classList.toggle('on', s === 'shop'); $('hud').classList.toggle('on', s === 'play'); $('title').classList.toggle('on', s === 'title'); $('mapScreen').classList.toggle('on', s === 'map'); $('pause').classList.toggle('on', s === 'pause'); $('lmap').classList.toggle('on', s === 'lmap'); $('arsenal').classList.toggle('on', s === 'arsenal'); if (s !== 'perks') { const pk = document.getElementById('hxPerks'); if (pk) pk.classList.remove('on'); } if (s !== 'play' && document.pointerLockElement) document.exitPointerLock(); };
   G.setState = setState;
   G.openMap = () => { G.ui.map.open(Geo.toLat(G.player.pos.z), Geo.toLon(G.player.pos.x)); setState('map'); };
   G.openLocal = () => { G.ui.openLocal(); setState('lmap'); };
@@ -142,19 +162,24 @@ async function boot() {
   let last = performance.now(), acc = 0, frames = 0, dynT = 0, lowN = 0, highN = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    const raw = (now - last) / 1000; last = now; const r0 = Math.min(0.05, raw); G.sdt = G.sdt === undefined ? r0 : G.sdt + (r0 - G.sdt) * (r0 > G.sdt * 2.5 ? 0.25 : 0.5); G.rawDt = G.sdt; const dt = G.rawDt * (G.timeScale || 1);
+    now = performance.now(); const raw = Math.max(0, (now - last) / 1000); last = now; const r0 = Math.min(0.05, raw); G.sdt = G.sdt === undefined ? r0 : G.sdt + (r0 - G.sdt) * (r0 > G.sdt * 2.5 ? 0.25 : 0.5); G.rawDt = G.sdt; const dt = G.rawDt * (G.timeScale || 1);
     if (pendingResize) { pendingResize = false; resize(); }
     if (G.state === 'map') { G.ui.map.render(renderer); return; }
     G.realTime = (G.realTime || 0) + raw;
     if (G.state === 'lmap') { G.ui.drawLocal(); return; }
-    if (G.state === 'pause' || G.state === 'arsenal' || G.state === 'shop') return;
+    if (G.state === 'pause' || G.state === 'arsenal' || G.state === 'shop' || G.state === 'perks') return;
+    if (G.progress) G.progress.update(Math.min(raw, 0.25)); if (G.ui.floatsFrame) G.ui.floatsFrame(G.sdt);
+    if (G.hitStop && G.state === 'play') { if (composer) composer.render(); else renderer.render(scene, camera); return; }
     G.time += dt; const I = G.input; G.ui.poll();
     if (G.state === 'title') { I.mx = I.my = 0; I.lookX = dt * 0.12; I.lookY = (0.12 - G.player.camPitch) * dt; for (const k in I.hit) I.hit[k] = false; }
-    G.player.update(dt); G.weapons.update(dt); G.powers.update(dt); G.ents.update(dt); G.bases.update(dt); G.nav.update(dt); G.air.update(dt); G.events.update(dt); G.fauna.update(dt); G.throwables.update(dt); G.shop.update(dt); G.wanted.update(dt); G.props.update(dt); Landmarks.update(dt);
+    G.player.update(dt); G.weapons.update(dt); G.powers.update(dt); G.ents.update(dt); G.bases.update(dt); G.nav.update(dt); G.air.update(dt); G.events.update(dt); G.fauna.update(dt); G.throwables.update(dt); G.shop.update(dt); if (G.state === 'play') G.missions.update(dt); G.wanted.update(dt); G.props.update(dt); Landmarks.update(dt);
     G.world.update(G.player.pos.x, G.player.pos.z, mobile ? 4 : 5); G.sky.cityGlow = City.inside(G.player.pos.x, G.player.pos.z) ? 1 : Geo.urban(G.player.pos.x, G.player.pos.z); G.sky.update(dt, camera); G.world.setLighting(G.sky.night, G.powers.blackoutT > 0); setVehicleLights(G.sky.night);
-    G.fx.update(dt); G.vfx.update(dt); G.audio.frame(dt); if (G.state === 'play') G.ui.frame(dt);
+    G.fx.update(dt); G.vfx.update(dt); G.audio.frame(dt); if (G.state === 'play') { G.ui.frame(dt); G.ui.missionFrame(); }
     I.lookX = I.lookY = 0; for (const k in I.hit) I.hit[k] = false;
     if (bloom) { const n = G.sky.night; bloom.enabled = true; clampU.value = 3 + n * 45; bloom.strength = 0.12 + n * 0.5; bloom.threshold = 1.35 - n * 0.45; bloom.radius = 0.45 + n * 0.1; }
+    if (G.grade) { const U = G.grade, P = G.player, sp = P.mode === 'car' && P.car ? Math.abs(P.car.vf) : P.vel ? P.vel.length() : 0, ts = P.mode === 'foot' && !P.grounded ? 22 : P.mode === 'car' ? 28 : 999;
+      U.uSpeed.value = damp(U.uSpeed.value, G.state === 'play' && !P.fps && !(G.weapons && G.weapons.bcam) ? clamp((sp - ts) / 30, 0, 1) : 0, 4, G.sdt); U.uHurt.value = Math.max(0, U.uHurt.value - G.sdt * 1.6, P.hp < 30 ? (0.25 + Math.sin(G.realTime * 5) * 0.12) * (1 - P.hp / 30) : 0);
+      U.uPunch.value = Math.max(0, U.uPunch.value - G.sdt * 4); U.uT.value = (G.realTime || 0) % 100; }
     if (composer) composer.render(); else renderer.render(scene, camera);
     // dynamic resolution keeps the frame rate up on slower devices
     acc += raw; frames++;
