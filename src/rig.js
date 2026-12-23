@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, lerp, damp } from './util.js';
 import { blobTex } from './vehicles.js';
+import { bodyGeometry, bodyMaterial, headGeometry, hairGeometry } from './body.js';
 
 const V2 = THREE.Vector2;
 function lathe(profile, seg = 14) { if (profile[0][1] > profile[profile.length - 1][1]) profile = profile.slice().reverse(); const g = new THREE.LatheGeometry(profile.map(([r, y]) => new V2(Math.max(0.001, r), y)), seg); g.computeVertexNormals(); return g; }
@@ -116,49 +117,52 @@ export function makeRig(o) {
     shoes = mk(o.boots ?? 0x18191c, { rough: 0.4, metal: 0.3 });
   } else { top = mk(o.top ?? 0x4a5a7a); bottom = mk(o.bottom ?? 0x2a2e38, { rough: 0.8 }); shoes = mk(o.shoes ?? 0x1c1c1e, { rough: 0.45 }); }
   const accent = mk(o.accent ?? 0x222222, { rough: 0.3, mat: { emissive: new THREE.Color(o.accent ?? 0), emissiveIntensity: o.accentGlow ?? 0 } });
-  const hairM = mk(o.hair ?? 0x2a1a10, { rough: 0.5, sheen: 1 });
+  const hairM = mk(o.hair ?? 0x2a1a10, { rough: 0.48, sheen: 1, mat: { sheenRoughness: 0.35, sheenColor: new THREE.Color(o.hair ?? 0x2a1a10).lerp(new THREE.Color(0xffffff), 0.35) } });
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.position.y = 0.94;
   const add = (geo, mat, parent, x = 0, y = 0, z = 0, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; parent.add(m); return m; };
   const piv = (p, x, y, z) => { const q = new THREE.Group(); q.position.set(x, y, z); p.add(q); return q; };
-  add(g.pelvis, bottom, body);
+  // the skeleton: the same pivots as always, so every animation drives the sculpted body unchanged
+  const chest = piv(body, 0, 0.06, 0), neck = piv(chest, 0, 0.6, 0), head = piv(neck, 0, 0.13, 0.008);
+  const shL = piv(chest, 0.215, 0.5, 0), shR = piv(chest, -0.215, 0.5, 0), armL = piv(shL, 0.02, -0.02, 0), armR = piv(shR, -0.02, -0.02, 0), foreL = piv(armL, 0, -0.29, 0), foreR = piv(armR, 0, -0.29, 0);
+  const legL = piv(body, 0.095, -0.05, 0), legR = piv(body, -0.095, -0.05, 0), shinL = piv(legL, 0, -0.41, 0), shinR = piv(legR, 0, -0.41, 0);
+  const fem = o.fem ? 1 : 0, suited = o.suit !== undefined;
+  const sleeve = suited || o.sleeves === 'long' ? 1 : o.sleeves === 'short' ? 0.1 : 0.27;
+  const tex = suited && o.pattern ? suitTexture(o.pattern) : null;
+  const bm = bodyMaterial({ skin: o.skin ?? 0xc68e62, top: suited ? o.suit : o.top ?? 0x4a5a7a, bottom: suited ? (o.second ?? o.suit) : o.bottom ?? 0x2a2e38, sleeve, neckTop: suited && o.helmet, suit: suited,
+    seam: o.accent ?? 0x000000, seamK: suited ? (o.accentGlow ?? 0) * 0.6 : 0, map: tex && tex.map, emissiveMap: tex && tex.emissive, patK: tex ? (o.glowK ?? 1.4) * 0.6 : 0,
+    roughTop: suited ? o.rough ?? 0.42 : 0.8, roughBot: suited ? o.rough ?? 0.45 : 0.85, metal: suited ? (o.metal ?? 0.15) : 0 });
+  mats.push(bm);
+  // bind: arms in a relaxed A-pose and legs slightly apart, then the skinned body is attached
+  armL.rotation.z = 0.32; armR.rotation.z = -0.32; legL.rotation.z = 0.06; legR.rotation.z = -0.06; root.updateMatrixWorld(true);
+  const list = [body, chest, neck, head, armL, foreL, armR, foreR, legL, shinL, legR, shinR], B = { body, chest, neck, armL, foreL, armR, foreR, legL, shinL, legR, shinR, list };
+  const skel = new THREE.Skeleton(list), meshes = [];
+  for (const lo of [false, true]) { const sm = new THREE.SkinnedMesh(bodyGeometry(fem, B, lo), bm); sm.castShadow = true; sm.receiveShadow = false; root.add(sm); sm.updateMatrixWorld(true); sm.bind(skel, sm.matrixWorld); sm.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.4); sm.visible = !lo; meshes.push(sm); }
+  armL.rotation.z = armR.rotation.z = legL.rotation.z = legR.rotation.z = 0;
+  // the head: a finer sculpture riding the head joint; heroes get a smooth cowl
+  const swaps = []; const hm0 = add(headGeometry(fem, !!o.helmet), bm, head); swaps.push([hm0, headGeometry(fem, !!o.helmet), headGeometry(fem, !!o.helmet, true)]);
   if (o.skirt) add(g.skirt, mk(o.skirtCol ?? o.bottom ?? 0x6a2a4a), body, 0, -0.02, 0);
   if (o.sari) add(g.sari, mk(o.sariCol ?? 0xc0306a, { sheen: 1 }), body, 0, -0.02, 0);
-  const chest = piv(body, 0, 0.06, 0); add(g.torso, top, chest);
   if (o.vest) add(g.vest, mk(o.vest, { rough: 0.5, mat: { emissive: new THREE.Color(o.vest), emissiveIntensity: 0.15 } }), chest, 0, 0.0, 0.004);
-  if (o.emblem) { const e = add(new THREE.CircleGeometry(0.045, 6), accent, chest, 0, 0.38, 0.122); }
-  const neck = piv(chest, 0, 0.6, 0); add(g.neck, o.suit !== undefined && o.helmet ? top : skin, neck, 0, 0.02, 0);
-  const head = piv(neck, 0, 0.13, 0.008);
+  if (o.emblem) { const e = add(new THREE.CircleGeometry(0.04, 6), accent, chest, 0, 0.385, 0.112); e.rotation.x = -0.12; }
   if (o.helmet) {
-    add(g.helmet, o.helmetMat ? mk(o.helmetMat, { rough: 0.3, metal: 0.4 }) : top, head, 0, 0.02, 0);
-    for (const s of [-1, 1]) { const l = add(g.lens, mk(0xffffff, { rough: 0.1, mat: { emissive: new THREE.Color(o.lenses ?? 0xffffff), emissiveIntensity: 2.5 } }), head, s * 0.045, 0.035, 0.105); l.rotation.z = s * 0.25; l.rotation.y = s * 0.35; }
+    for (const s of [-1, 1]) { const l = add(g.lens, mk(0xffffff, { rough: 0.1, mat: { emissive: new THREE.Color(o.lenses ?? 0xffffff), emissiveIntensity: 2.5 } }), head, s * 0.04, 0.025, 0.1); l.rotation.z = s * 0.25; l.rotation.y = s * 0.35; }
   } else {
-    add(g.face, skin, head);
-    for (const s of [-1, 1]) { const eye = add(g.eye, mk(0xf4f2ee, { rough: 0.15 }), head, s * 0.035, 0.024, 0.092, false); add(g.iris || (g.iris = new THREE.SphereGeometry(0.0085, 10, 8)), mk(o.eyes ?? 0x3a2a1c, { rough: 0.05 }), eye, 0, 0, 0.009, false); }
+    for (const s of [-1, 1]) { const eye = add(g.eye2 || (g.eye2 = new THREE.SphereGeometry(0.0118, 14, 10)), mk(0xd8d0c6, { rough: 0.12 }), head, s * 0.036, 0.025, 0.094, false); add(g.iris || (g.iris = new THREE.SphereGeometry(0.0072, 12, 8).scale(1, 1, 0.5)), mk(o.eyes ?? 0x3a2a1c, { rough: 0.05 }), eye, 0, 0, 0.0095, false); }
     if (o.hood) add(g.hood, top, head, 0, 0.01, -0.01);
-    else if (o.hairStyle !== 'bald') { add(o.hairStyle === 'long' ? g.hairLong : g.hair, hairM, head, 0, 0.012, -0.006).rotation.x = -0.12; if (o.hairStyle === 'bun') add(g.bun, hairM, head, 0, 0.06, -0.11); }
+    else if (o.hairStyle !== 'bald') { const hs = o.hairStyle === 'long' ? 'long' : o.hairStyle === 'bun' ? 'bun' : 'short'; swaps.push([add(hairGeometry(hs), hairM, head), hairGeometry(hs), hairGeometry(hs, true)]); }
     if (o.headwear === 'custodian') { add(g.custodian, mk(0x10141c, { rough: 0.4 }), head, 0, 0.06, -0.005); add(new THREE.CircleGeometry(0.03, 8), mk(0xc0c4c8, { metal: 1, rough: 0.2 }), head, 0, 0.17, 0.112); }
     if (o.headwear === 'cap') { add(g.cap, mk(o.capCol ?? 0x14182a, { rough: 0.6 }), head, 0, 0.1, 0); add(g.visor, mk(0x111111, { rough: 0.3 }), head, 0, 0.07, 0.05); }
     if (o.mask) add(new THREE.SphereGeometry(0.115, 16, 8, -Math.PI * 0.45, Math.PI * 0.9, Math.PI * 0.5, Math.PI * 0.22), mk(o.mask, { rough: 0.6 }), head, 0, 0.0, 0.006);
   }
-  const arm = (side) => {
-    const sh = piv(chest, side * 0.215, 0.5, 0); add(g.shoulder, top, sh, side * 0.01, 0.0, 0);
-    const a = piv(sh, side * 0.02, -0.02, 0); add(g.upper, o.sleeves === 'short' ? (add(new THREE.CylinderGeometry(0.068, 0.06, 0.12, 12), top, a, 0, -0.03, 0), skin) : top, a);
-    const f = piv(a, 0, -0.29, 0); add(g.joint || (g.joint = new THREE.SphereGeometry(0.049, 14, 10)), o.sleeves === 'long' || o.suit !== undefined ? top : skin, f, 0, 0, 0, false); add(g.fore, o.sleeves === 'long' || o.suit !== undefined ? top : skin, f);
-    const hm = o.gloves !== undefined ? mk(o.gloves, { rough: 0.4, metal: 0.2, mat: { emissive: new THREE.Color(o.accent ?? 0), emissiveIntensity: (o.accentGlow ?? 0) * 0.4 } }) : skin;
-    add(side > 0 ? g.handL : g.handR, hm, f);
-    return [a, f];
-  };
-  const leg = (side) => {
-    const a = piv(body, side * 0.095, -0.05, 0); add(g.thigh, bottom, a);
-    const b = piv(a, 0, -0.41, 0); add(g.knee || (g.knee = new THREE.SphereGeometry(0.061, 14, 10)), bottom, b, 0, 0, 0, false); add(g.shin, bottom, b);
-    add(g.shoe, shoes, b, 0, -0.43, 0.05); add(g.sole, mk(0xd8d4cc, { rough: 0.9 }), b, 0, -0.465, 0.05, false);
-    return [a, b];
-  };
-  const [armL, foreL] = arm(1), [armR, foreR] = arm(-1), [legL, shinL] = leg(1), [legR, shinR] = leg(-1);
+  const hm = o.gloves !== undefined ? mk(o.gloves, { rough: 0.4, metal: 0.2, mat: { emissive: new THREE.Color(o.accent ?? 0), emissiveIntensity: (o.accentGlow ?? 0) * 0.4 } }) : skin;
+  add(g.handL, hm, foreL, 0, 0.01, 0); add(g.handR, hm, foreR, 0, 0.01, 0);
+  const sole = mk(0xd8d4cc, { rough: 0.9 });
+  const ankles = [shinL, shinR].map(b => { const a = piv(b, 0, -0.405, 0.0); add(g.shoe, shoes, a, 0, -0.025, 0.05); add(g.sole, sole, a, 0, -0.06, 0.05, false); return a; });
   if (!shadowMat) shadowMat = new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.7 });
   const shadow = new THREE.Mesh(g.shadow, shadowMat); shadow.position.y = 0.03; shadow.renderOrder = -1; root.add(shadow);
   if (o.scale) root.scale.setScalar(o.scale);
-  return { root, body, chest, neck, armL, armR, foreL, foreR, legL, legR, shinL, shinR, mats, phase: Math.random() * 6, pose: {}, shadow };
+  const setLod = far => { if (meshes[1].visible === far) return; meshes[0].visible = !far; meshes[1].visible = far; for (const [m, hi, lo] of swaps) m.geometry = far ? lo : hi; };
+  return { root, body, chest, neck, head, armL, armR, foreL, foreR, legL, legR, shinL, shinR, mats, phase: Math.random() * 6, gph: Math.random(), pose: {}, shadow, setLod, skel, ankL: ankles[0], ankR: ankles[1] };
 }
 export function setRigOpacity(r, a) { for (const m of r.mats) { m.transparent = a < 1; m.opacity = a; m.depthWrite = a > 0.5; } }
 export function tintRig(r, color, k) { for (const m of r.mats) { if (!m.userData.base) m.userData.base = m.emissive.clone(), m.userData.bi = m.emissiveIntensity, m.userData.bm = m.emissiveMap; if (k > 0) { m.emissive.set(color); m.emissiveIntensity = k; m.emissiveMap = null; } else { m.emissive.copy(m.userData.base); m.emissiveIntensity = m.userData.bi; m.emissiveMap = m.userData.bm; } m.needsUpdate = true; } }
@@ -169,7 +173,7 @@ const pick = a => a[Math.random() * a.length | 0];
 export function civilianLook(regKey) {
   const R = Math.random, warm = regKey === 'india' || regKey === 'gulf' || regKey === 'africa' || regKey === 'latam', female = R() < 0.5;
   const tops = regKey === 'uk' ? [0x1c1e24, 0x2a3442, 0x4a3a2c, 0x6a6e74, 0x3a4a3a, 0x7a2a2a, 0x223a5a, 0xc8c2b4] : regKey === 'india' ? [0xf0ece0, 0x6a8ac0, 0xe0c060, 0xc04060, 0x40a080, 0xd87030, 0xf4f4f4, 0x8a4ab0] : [0x2a3442, 0xd8d4cc, 0x6a2a2a, 0x2a5a8a, 0x3a3a3a, 0x8a8a4a, 0xc86a3a, 0x4a6a4a];
-  const o = { skin: pick(SKIN[regKey] || SKIN.default), top: pick(tops), bottom: pick([0x1e2430, 0x2a2a2e, 0x3a4a6a, 0x5a4a3a, 0x7a7466, 0x1a1a1a]), shoes: pick([0x1a1a1a, 0x3a2a1a, 0xe8e8e8, 0x6a4a2a]),
+  const o = { fem: female, skin: pick(SKIN[regKey] || SKIN.default), top: pick(tops), bottom: pick([0x1e2430, 0x2a2a2e, 0x3a4a6a, 0x5a4a3a, 0x7a7466, 0x1a1a1a]), shoes: pick([0x1a1a1a, 0x3a2a1a, 0xe8e8e8, 0x6a4a2a]),
     hair: regKey === 'india' || regKey === 'eastasia' || regKey === 'japan' ? pick([0x0e0a08, 0x1a120c, 0x24180e]) : pick([0x1a120c, 0x3a2414, 0x6a4a2a, 0xb08a50, 0x8a8a88, 0x24180e]),
     hairStyle: female ? pick(['long', 'long', 'bun', 'short']) : pick(['short', 'short', 'short', 'bald']), sleeves: warm ? pick(['short', 'short', 'long']) : pick(['long', 'long', 'short']), scale: (female ? 0.93 : 1) * (0.95 + R() * 0.1) };
   if (female && regKey === 'india' && R() < 0.55) { o.sari = true; o.sariCol = pick([0xc0306a, 0xe08a20, 0x2a8a6a, 0x8a2ab0, 0xd0b020, 0x2050c0, 0xc02020]); o.top = new THREE.Color(o.sariCol).multiplyScalar(0.8).getHex(); o.sleeves = 'short'; o.hairStyle = 'bun'; }
@@ -189,14 +193,58 @@ export function thugLook(heavy) {
     : { skin: pick(SKIN.default), top: pick([0x1a1b20, 0x2a2c30, 0x3a1418]), bottom: 0x16171b, shoes: 0x0a0a0a, sleeves: 'long', hood: Math.random() < 0.6, mask: 0x8a1018, accent: 0xff2a3a, accentGlow: 1.6, emblem: true, hairStyle: 'short', hair: 0x1a120c, scale: 1.02 };
 }
 
+// ---------- gait ----------
+// Joint angles over one stride (left leg; the right runs half a cycle behind), from normative clinical gait data:
+// walking (Perry; Winter) has 60% stance and 40% swing, running about 35% stance with two flight phases.
+// [percent of cycle, degrees]: hip + = flexion, knee + = flexion, ankle + = dorsiflexion (toes up)
+const GAIT = {
+  walk: { hip: [[0, 30], [12, 25], [30, 10], [50, -9], [60, -4], [73, 18], [87, 33], [100, 30]],
+    knee: [[0, 4], [14, 18], [38, 5], [50, 8], [60, 38], [72, 62], [85, 35], [96, 3], [100, 4]],
+    ankle: [[0, 0], [7, -6], [30, 5], [48, 10], [62, -18], [72, -4], [85, 1], [100, 0]] },
+  run: { hip: [[0, 36], [16, 14], [34, -14], [46, -8], [62, 22], [80, 52], [92, 44], [100, 36]],
+    knee: [[0, 22], [15, 42], [34, 22], [50, 62], [68, 106], [84, 62], [95, 26], [100, 22]],
+    ankle: [[0, 6], [15, 20], [34, -26], [50, -14], [70, 2], [100, 6]] },
+};
+const TABN = 96, D2R = Math.PI / 180;
+function table(keys) {   // periodic Catmull-Rom through the keys, sampled once
+  const t = new Float32Array(TABN), k = keys.slice(0, -1), n = k.length;
+  for (let i = 0; i < TABN; i++) { const x = i / TABN * 100; let j = 0; while (j < n - 1 && k[j + 1][0] <= x) j++;
+    const x0 = k[j][0], x1 = j + 1 < n ? k[j + 1][0] : 100, u = (x - x0) / (x1 - x0), P = q => k[((q % n) + n) % n][1];
+    const p0 = P(j - 1), p1 = P(j), p2 = P(j + 1), p3 = P(j + 2);
+    t[i] = 0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u) * D2R; }
+  return t;
+}
+for (const g of Object.values(GAIT)) for (const j in g) g[j] = table(g[j]);
+const at = (t, ph) => { const x = (ph - Math.floor(ph)) * TABN, i = Math.floor(x), f = x - i; return t[i % TABN] * (1 - f) + t[(i + 1) % TABN] * f; };
+function gait(r, sp, dt, T) {
+  const run = clamp((sp - 2.3) / 1.6, 0, 1), rs = run * run * (3 - 2 * run), amp = clamp(sp / 1.35, 0, 1) * (1 + Math.min(0.15, sp * 0.01));
+  const f = (0.62 + 0.24 * Math.min(sp, 2.6)) * (1 - rs) + (1.28 + 0.035 * Math.min(sp, 14)) * rs;   // strides per second
+  r.gph += dt * f * (sp > 0.15 ? 1 : 0); const ph = r.gph;
+  const J = (j, p) => at(GAIT.walk[j], p) * (1 - rs) + at(GAIT.run[j], p) * rs;
+  const lean = (0.05 + rs * (0.1 + Math.min(sp, 14) * 0.008)) * amp;
+  const hL = J('hip', ph) * amp, hR = J('hip', ph + 0.5) * amp;
+  T.lLx = hL + lean; T.lRx = hR + lean; T.sL = J('knee', ph) * amp + 0.03; T.sR = J('knee', ph + 0.5) * amp + 0.03;
+  T.ankL = J('ankle', ph) * amp; T.ankR = J('ankle', ph + 0.5) * amp;
+  // pelvis: lowest at double support when walking, at mid-stance when running; rotates with the leading leg, drops on the swing side, sways over the stance foot
+  const c2 = Math.cos(4 * Math.PI * ph), bob = (1 - rs) * (-0.022 * c2) + rs * (-0.038 * Math.cos(4 * Math.PI * (ph - 0.16)) - 0.03);
+  T.bodyY = 0.94 + bob * amp - 0.012 * amp; T.bodyX = lean;
+  T.pelY = -0.075 * Math.cos(2 * Math.PI * ph) * amp * (1 + rs * 0.4); T.bodyZ = 0.06 * Math.sin(2 * Math.PI * (ph - 0.08)) * amp * (1 - rs * 0.5); T.sway = 0.02 * Math.sin(2 * Math.PI * ph) * amp * (1 - rs * 0.7);
+  // shoulders counter-rotate; arms swing against the opposite leg; elbows bend more as you speed up
+  T.chestY = -T.pelY * (2.0 + rs * 0.4); T.chestX = -lean * 0.35;
+  const ak = 0.55 + rs * 0.25; T.aLx = -hR * ak - lean * 0.25 + rs * 0.18 * amp; T.aRx = -hL * ak - lean * 0.25 + rs * 0.18 * amp;
+  T.aLz = 0.08 - rs * 0.05; T.aRz = -0.08 + rs * 0.05;
+  T.fL = -(0.22 + rs * 1.05 + Math.max(0, hR) * 0.25) * Math.max(0.4, amp); T.fR = -(0.22 + rs * 1.05 + Math.max(0, hL) * 0.25) * Math.max(0.4, amp);
+  T.headX = -lean * 0.55;
+}
+
 // s: { speed, air, swing, wall, punch (0..1), punchSide, down, sit, fly, slide, aim, flail, vy }
 export function animateRig(r, s, dt) {
   r.cph = (r.cph || 0) + (s.climb ? dt * (3 + Math.max(0, s.vy || 0) * 0.55) : 0);
   const sp = s.speed || 0, run = clamp(sp / 9, 0, 1.25); r.phase += dt * (4 + sp * 1.25) * (sp > 0.3 ? 1 : 0);
   const ph = r.phase, sn = Math.sin(ph), cs = Math.cos(ph), idle = sp < 0.3 ? Math.sin(r.phase * 0.5 + performance.now() * 0.0015) : 0;
-  let T = { bodyX: run * 0.22, bodyY: 0.94 - Math.abs(cs) * 0.035 * run + idle * 0.004, bodyZ: 0, chestX: -idle * 0.02, chestY: sn * 0.14 * run,
-    aLx: -sn * 0.9 * run, aRx: sn * 0.9 * run, aLz: 0.1 + 0.02 * idle, aRz: -0.1 - 0.02 * idle, fL: -0.2 - run * 0.95, fR: -0.2 - run * 0.95,
-    lLx: sn * 0.95 * run, lRx: -sn * 0.95 * run, sL: Math.max(0, cs) * 1.5 * run + 0.05, sR: Math.max(0, -cs) * 1.5 * run + 0.05, rootX: 0, headX: 0 };
+  let T = { bodyX: 0, bodyY: 0.94 + idle * 0.004, bodyZ: 0, chestX: -idle * 0.02, chestY: 0, aLx: 0.02 * idle, aRx: -0.02 * idle, aLz: 0.1 + 0.02 * idle, aRz: -0.1 - 0.02 * idle, fL: -0.2, fR: -0.2,
+    lLx: 0, lRx: 0, sL: 0.05, sR: 0.05, rootX: 0, headX: 0, pelY: 0, sway: 0.006 * idle, ankL: 0, ankR: 0 };
+  if (sp > 0.15) gait(r, sp, dt, T);
   if (s.air) { const up = clamp((s.vy || 0) / 12, -1, 1); Object.assign(T, { bodyX: 0.15 - up * 0.2, aLx: -0.4 + up * 1.2, aRx: -0.4 + up * 1.2, aLz: 0.8, aRz: -0.8, fL: -0.4, fR: -0.4, lLx: 0.5 + up * 0.3, lRx: -0.35, sL: 1.1, sR: 0.5 }); }
   if (s.swing) {
     // Spider-Man style: knees tucked through the bottom of the arc, legs whipping out on the upswing, the free arm
@@ -234,12 +282,35 @@ export function animateRig(r, s, dt) {
     if (s.punchSide === 2) Object.assign(T, { lRx: -1.7 * k, sR: 0.2, bodyX: -0.35 * k, chestY: 0.5 * k });
     else Object.assign(T, R ? { aRx: -1.55 * k - 0.2, fR: -1.6 * (1 - k), chestY: -0.6 * k } : { aLx: -1.55 * k - 0.2, fL: -1.6 * (1 - k), chestY: 0.6 * k }); T.bodyX += 0.2 * k; }
   if (s.down) Object.assign(T, { rootX: -1.5, bodyX: 0, bodyY: 0.2, aLx: -2.6, aRx: -0.4, aLz: 0.9, aRz: -0.7, lLx: 0.25, lRx: -0.2, sL: 0.3, sR: 0.1, fL: -0.2, fR: -0.4 });
-  const P = r.pose, k = s.snap ? 1 : 1 - Math.exp(-14 * dt);
+  T.lift = 0; T.twist = 0; T.roll = 0;
+  // shot and killed: a reaction to the hit, then the knees go, the hips fold and the body topples away from the shot,
+  // landing with a small bounce, arms trailing; a headshot drops straight away
+  if (s.dying) { const D = s.dying, t = D.t, hd = D.part === 'head', fall = D.fall, sd = D.side;
+    const react = hd ? 0 : Math.sin(clamp(t / 0.22, 0, 1) * Math.PI) * (t < 0.22 ? 1 : 0);
+    const kb = clamp((t - (hd ? 0 : 0.12)) / (hd ? 0.28 : 0.45), 0, 1), kbe = kb * kb * (3 - 2 * kb);
+    const t0 = hd ? 0.1 : 0.3, u = clamp((t - t0) / (hd ? 0.55 : 0.65), 0, 1), g = u * u, land = Math.max(0, t - t0 - (hd ? 0.55 : 0.65));
+    const ang = 1.5 * g + (u >= 1 ? -0.1 * Math.sin(land * 18) * Math.exp(-land * 6) : 0);
+    T.rootX = fall * ang; T.twist = sd * 0.5 * g * (D.part === 'chest' ? 1.4 : 0.8); T.lift = 0.13 * Math.sin(Math.min(ang, 1.5));
+    T.bodyY = 0.94 - 0.36 * kbe * (1 - g * 0.7); T.bodyX = (fall > 0 ? 0.55 : -0.25) * kbe * (1 - g * 0.6) + react * -0.25 * D.back;
+    T.sL = 1.7 * kbe * (1 - g * 0.75) + 0.15; T.sR = (1.5 * kbe + (D.part === 'leg' && sd < 0 ? 0.4 : 0)) * (1 - g * 0.7) + 0.2;
+    T.lLx = 1.0 * kbe * (1 - g * 0.7) + 0.08; T.lRx = 0.85 * kbe * (1 - g * 0.6) - 0.05;
+    T.chestY = sd * (0.7 * react + 0.25 * kbe); T.chestX = -0.4 * react * D.back + 0.2 * kbe; T.headX = -0.7 * react * D.back + (hd ? -0.5 * (1 - kbe) : 0) + 0.3 * g * fall; T.roll = sd * 0.35 * kbe;
+    const wob = land > 0 ? Math.sin(land * 15) * Math.exp(-land * 4) * 0.35 : 0;
+    T.aLx = -1.6 * g * fall * 0.6 - 0.4 * react + wob; T.aRx = -1.2 * g * fall * 0.6 + 0.3 * react - wob; T.aLz = 0.25 + 0.9 * g + react * (sd > 0 ? 0.9 : 0.2); T.aRz = -0.2 - 0.7 * g - react * (sd < 0 ? 0.9 : 0.2);
+    T.fL = -0.3 - 0.5 * (1 - g); T.fR = -0.6 * (1 - g) - 0.15; T.pelY = 0; T.sway = 0; T.ankL = T.ankR = -0.3 * g; }
+  else if (s.flinch && s.flinch.t < 0.6) { const F = s.flinch, a = Math.exp(-F.t * 8) * Math.sin(Math.min(F.t * 32, Math.PI / 2)), sd = F.side, b = F.back;
+    if (F.part === 'head') { T.headX -= 0.65 * a * b; T.roll += sd * 0.35 * a; T.chestX -= 0.15 * a * b; }
+    else if (F.part === 'chest') { T.chestY += sd * 0.75 * a; T.chestX -= 0.35 * a * b; T.bodyX -= 0.12 * a * b; if (sd > 0) { T.aLz += 0.7 * a; T.aLx += 0.5 * a; } else { T.aRz -= 0.7 * a; T.aRx += 0.5 * a; } }
+    else if (F.part === 'gut') { T.bodyX += 0.45 * a; T.chestX += 0.45 * a; T.fL -= 0.9 * a; T.fR -= 0.9 * a; T.aLx -= 0.5 * a; T.aRx -= 0.5 * a; T.headX += 0.3 * a; }
+    else { T.bodyY -= 0.13 * a; if (sd > 0) T.sL += 1.0 * a; else T.sR += 1.0 * a; T.bodyZ += sd * 0.2 * a; }
+  }
+  if (s.air || s.swing || s.flip || s.dive || s.land || s.fly || s.slide || s.climb || s.chute || s.mantle || s.sit || s.down || s.wall) { T.pelY = 0; T.sway = 0; T.ankL = T.ankR = s.air || s.swing || s.dive || s.fly ? -0.35 : 0; }
+  const P = r.pose, k = s.snap ? 1 : 1 - Math.exp(-(s.dying ? 22 : sp > 0.15 && !s.air && !s.swing ? 30 : 14) * dt);
   for (const n in T) P[n] = P[n] === undefined ? T[n] : P[n] + (T[n] - P[n]) * k;
-  r.body.rotation.x = P.bodyX; r.body.position.y = P.bodyY; r.body.rotation.z = P.bodyZ; r.chest.rotation.y = P.chestY; r.chest.rotation.x = P.chestX; r.neck.rotation.x = P.headX;
+  r.body.rotation.x = P.bodyX; r.body.position.y = P.bodyY; r.body.rotation.z = P.bodyZ; r.body.rotation.y = P.pelY; r.body.position.x = P.sway; if (r.ankL) { r.ankL.rotation.x = -P.ankL; r.ankR.rotation.x = -P.ankR; } r.chest.rotation.y = P.chestY; r.chest.rotation.x = P.chestX; r.neck.rotation.x = P.headX;
   r.armL.rotation.set(P.aLx, 0, P.aLz); r.armR.rotation.set(P.aRx, 0, P.aRz); r.foreL.rotation.x = P.fL; r.foreR.rotation.x = P.fR;
   r.legL.rotation.x = -P.lLx; r.legR.rotation.x = -P.lRx; r.shinL.rotation.x = P.sL; r.shinR.rotation.x = P.sR;
-  r.root.rotation.x = P.rootX; r.shadow.visible = !s.down;
+  r.root.rotation.x = P.rootX; r.root.rotation.y += P.twist; r.root.position.y += P.lift * (r.root.scale.x || 1); r.neck.rotation.z = P.roll; r.shadow.visible = !s.down;
 }
 
 export function makeHeli() {

@@ -240,8 +240,8 @@ export class NPC {
     if (this.frozen > 0) { dmg *= 2.2; this.frozen = 0; this.setShell(null); _c.copy(this.pos).setY(this.pos.y + 1); G.vfx.emit('ice', _c, { n: 26, speed: 8, life: 1, size: 0.35, spread: 1 }); G.vfx.emit('frost', _c, { n: 10, speed: 2, life: 0.6, size: 1 }); G.audio.shatter(this.pos); knock = Math.max(knock, 7); }
     this.hp -= dmg; G.vfx.emit('spark', _c.copy(this.pos).setY(this.pos.y + 1.2), { n: 5, speed: 4, life: 0.2, size: 0.08, color: 0xffe0a0 });
     if (src === 'player') { this.fx = G.player.pos.x; this.fz = G.player.pos.z; if (this.kind === 'ped') G.wanted.crime(1.3); else if (this.kind === 'cop') G.wanted.crime(2.2); else this.alert = true; G.ents.panic(this.pos, 22); }
-    if (this.hp <= 0) { this.dead = true; this.deadT = 0; knock = Math.max(knock, 5); if (src === 'player' || src === 'virus') G.onDefeat(this); }
-    if (knock > 0 || this.dead) { this.state = 'down'; this.t = this.dead ? 99 : 1.6 + Math.random(); this.vel.set((dir ? dir.x : 0) * knock, knock * 0.55 + 2, (dir ? dir.z : 0) * knock); this.grounded = false; this.webbed = Math.min(this.webbed, 0.01); }
+    if (this.hp <= 0) { this.dead = true; this.deadT = 0; knock = Math.max(knock, 5); const I = this.deathInfo || (this.deathInfo = { part: 'chest', side: Math.random() < 0.5 ? -1 : 1, back: 1, dir: dir ? dir.clone() : null }); I.fall = I.part === 'gut' ? 1 : I.back > 0 ? -1 : 1; if (Math.random() < 0.2) I.fall = -I.fall; this.dyingT = 0; if (src === 'player' || src === 'virus') G.onDefeat(this); }
+    if (knock > 0 || this.dead) { this.state = 'down'; this.t = this.dead ? 99 : 1.6 + Math.random(); this.vel.set((dir ? dir.x : 0) * knock, knock * 0.55 + 2, (dir ? dir.z : 0) * knock); if (this.dead && this.deathInfo && knock <= 10) { this.vel.multiplyScalar(0.35); this.vel.y = 0.6; } this.grounded = false; this.webbed = Math.min(this.webbed, 0.01); }
     else if (this.state !== 'down') { this.state = 'stagger'; this.t = 0.35; }
   }
   freeze(t) { if (this.dead) return; this.frozen = t; this.setShell(0xa8e4ff, 0.55); this.vel.set(0, this.vel.y, 0); }
@@ -316,6 +316,9 @@ export class NPC {
     if (out.ground < -0.8 && p.y < -0.8) { p.y = -0.8; this.vel.y = 0; this.grounded = true; }
     const r = this.rig; r.root.position.copy(p); r.root.rotation.y = this.yaw;
     A.speed = this.frozen > 0 ? 0 : Math.hypot(this.vel.x, this.vel.z); A.air = !this.grounded && this.state !== 'down'; A.vy = this.vel.y;
+    if (this.flinch) { this.flinch.t += dt; A.flinch = this.flinch; if (this.flinch.t > 0.6) this.flinch = A.flinch = null; }
+    if (this.dead && this.deathInfo) { const I = this.deathInfo; A.dying = A.dying || {}; Object.assign(A.dying, I); A.dying.t = this.deadT; A.down = false; A.flail = false; A.air = false; A.speed = 0;
+      if (!this.pooled && this.deadT > 1.1 && this.grounded) { this.pooled = true; G.gore.pool(this); } }
     if (this.frozen <= 0) animateRig(r, A, dt);
     if (this.dead && this.deadT > 7) r.root.position.y -= (this.deadT - 7) * 0.4;
   }
@@ -429,7 +432,7 @@ export class Ents {
     for (const n of this.npcs) n.update(dt);
     // level of detail: far-off people are not drawn, and only those close by cast shadows (keeps busy streets fast)
     this.lodT = (this.lodT || 0) - dt; if (this.lodT <= 0) { this.lodT = 0.3; const cp = G.camera.position, far = G.player.fps ? 150 * Math.max(1, 62 / G.camera.fov) : 150;
-      for (const n of this.npcs) { const d2 = n.pos.distanceToSquared(cp), r = n.rig.root; r.visible = d2 < far * far || !!n.base; const sh = d2 < 45 * 45; if (n.lodSh !== sh) { n.lodSh = sh; r.traverse(o => { if (o.isMesh && o !== n.rig.shadow) o.castShadow = sh; }); } } }
+      for (const n of this.npcs) { const d2 = n.pos.distanceToSquared(cp), r = n.rig.root; r.visible = d2 < far * far || !!n.base; if (n.rig.setLod) n.rig.setLod(d2 > 26 * 26); const sh = d2 < 45 * 45; if (n.lodSh !== sh) { n.lodSh = sh; r.traverse(o => { if (o.isMesh && o !== n.rig.shadow) o.castShadow = sh; }); } } }
     // car against car, and cars against people
     const cs = this.cars;
     for (let i = 0; i < cs.length; i++) {

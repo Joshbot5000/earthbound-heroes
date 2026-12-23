@@ -362,7 +362,7 @@ export class Weapons {
     if (h.type === 'npc' && w.freeze && h.ent.frozen > 0) { G.fx.burst(h.p, 0xbfefff, 3, 2, 0.6, 0.5, 6, 0.1); return; }
     if (h.type === 'npc') {
       const n = h.ent, head = h.p.y > n.pos.y + 1.52 * n.rig.root.scale.x, k = head ? 2.4 : 1;
-      n.lastHead = head; n.hit(dmg * k * (1 + 0.08 * (G.progress ? G.progress.perk('fire') : 0)), d, (w.knock || 1) * (n.dead ? 2 : 1), 'player'); G.vfx.blood(h.p, head ? 16 : 8, _b.copy(d).multiplyScalar(2.5), 2.5, head ? 3 : 1);
+      n.lastHead = head; const was = n.dead; if (!w.freeze && !w.pull) G.gore.wound(n, h.p, d, head, n.hp <= dmg * k); n.hit(dmg * k * (1 + 0.08 * (G.progress ? G.progress.perk('fire') : 0)), d, (w.knock || 1) * (n.dead ? 2 : 1), 'player');
       this.marker(n, head);
       if (w.pull && !n.dead) { const p = G.player.pos; n.vel.set(p.x - n.pos.x, 0, p.z - n.pos.z).normalize().multiplyScalar(17); n.vel.y = 6; G.vfx.beam('energy', muzzle.clone(), h.p.clone(), { width: 0.04, color: 0xd8d8d0, core: 0xffffff, life: 0.45 }); }
       if (w.freeze && !n.dead) { n.freeze(w.freeze); G.fx.burst(h.p, 0xbfefff, 6, 2, 0.6, 0.5, 6, 0.12); }
