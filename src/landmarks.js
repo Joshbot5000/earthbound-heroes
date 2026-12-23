@@ -8,6 +8,7 @@ import { Geo, CH } from './geo.js';
 import { City, BASE } from './city.js';
 import { moreLandmarks } from './landmarks2.js';
 import { detailedLandmarks } from './landmarks3.js';
+import { stPauls } from './classic.js';
 
 const M = 111320;
 const mats = {};
@@ -136,7 +137,7 @@ export const LANDMARKS = [
   { name: 'London Eye', lat: 51.50330, lon: -0.11960, hide: 70, rot: 0, build: londonEye },
   { name: 'Tower Bridge', lat: 51.50546, lon: -0.07537, hide: 45, road: 'Tower Bridge', build: towerBridge },
   { name: 'The Shard', lat: 51.50449, lon: -0.08650, hide: 34, build: () => { const b = new B(), m = MAT(); const g = new THREE.CylinderGeometry(2, 34, 306, 8, 12); g.rotateY(Math.PI / 8); b.mesh(g, m.glass, 0, 153, 0); for (let i = 0; i < 4; i++) { const p = new THREE.ConeGeometry(2.4, 16, 3); b.mesh(p, m.glass, Math.cos(i * 1.6) * 1.8, 312, Math.sin(i * 1.6) * 1.8); } for (let k = 0; k < 6; k++) { const r = 32 - k * 5.4; b.solids.push([0, 0, r * 1.5, r * 1.5, k * 50, (k + 1) * 50, Math.PI / 8]); } return b; } },
-  { name: "St Paul's Cathedral", lat: 51.51384, lon: -0.09825, hide: 19, build: () => { const b = new B(), m = MAT(); b.box(36, 30, 36, m.portland, 0, 0, 0); dome(b, 15.5, 30, m.lead, 20, 32, true); return b; } },
+  { name: "St Paul's Cathedral", lat: 51.51384, lon: -0.09825, hide: 95, hideBox: [92, 48], build: () => stPaulsB() },
   { name: 'The Gherkin', lat: 51.51445, lon: -0.08033, hide: 30, build: () => { const b = new B(), m = MAT(), pts = []; for (let i = 0; i <= 24; i++) { const y = i / 24 * 180, r = 24 + 4.5 * Math.sin(Math.min(1, y / 60) * Math.PI / 2) - Math.max(0, (y - 60) / 120) ** 1.6 * 28; pts.push([Math.max(0.5, r), y]); } pts.push([0.01, 180]); b.lathe(pts, new THREE.MeshPhysicalMaterial({ color: 0x5a7a8a, roughness: 0.08, metalness: 0.7, clearcoat: 1, map: spiralTex() }), 0, 0, 0, 32); for (let k = 0; k < 6; k++) { const r = pts[k * 4][0]; b.solids.push([0, 0, r * 1.7, r * 1.7, k * 30, (k + 1) * 30, 0]); } return b; } },
   { name: "Nelson's Column", lat: 51.50775, lon: -0.12795, hide: 6, build: () => { const b = new B(), m = MAT(); b.box(10, 10, 10, m.portland, 0, 0, 0); b.cyl(1.9, 1.6, 36, m.portland, 0, 10, 0, 20); b.box(4.2, 2.5, 4.2, m.copper, 0, 46, 0, false); b.cyl(0.9, 0.7, 5.5, m.copper, 0, 48.5, 0, 10, false); b.sphere(0.6, m.copper, 0, 54.5, 0); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; b.box(2, 2, 5, m.iron, Math.cos(a) * 9, 0, Math.sin(a) * 9, true, -a); } return b; } },
   { name: 'Victoria Memorial', lat: 51.50190, lon: -0.14068, hide: 0, build: () => { const b = new B(), m = MAT(); b.cyl(13, 12, 2.5, m.marble, 0, 0, 0, 8); b.cyl(7, 6.5, 6, m.marble, 0, 2.5, 0, 8); b.cyl(3, 2.6, 10, m.marble, 0, 8.5, 0, 8); b.cyl(1.2, 0.8, 3, m.gold, 0, 18.5, 0, 10, false); b.sphere(0.9, m.gold, 0, 22, 0); for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.4), m.gold); w.position.set(s * 1.2, 21.5, -0.2); w.rotation.set(0, s * 0.4, s * 0.5); b.g.add(w); } return b; } },
@@ -180,6 +181,7 @@ export const LANDMARKS = [
 
 // the rest of the catalogue, built from shared parametric pieces
 LANDMARKS.push(...moreLandmarks({ B, MAT, canvas, onion, dome, pediment, archFill, column, pyramid }));
+function stPaulsB() { return stPauls({ B, MAT, canvas }); }
 // detailed models replace the simpler versions of the same landmark
 { const DL = detailedLandmarks({ B, MAT, canvas }); for (const d of LANDMARKS) { const X = DL[d.name]; if (!X) continue; if (X.extend) { const orig = d.build; d.build = I => X.extend(orig(I)); } else Object.assign(d, X); } }
 // mountains live in the terrain itself (so they stand on the horizon, and you can climb them); pads give land to landmarks the coarse world map leaves in the water
@@ -631,12 +633,12 @@ export const Landmarks = {
     const set = new Set(), B = c.b;
     for (const I of instances()) {
       if (!I.d.hide || !City.inside(I.x, I.z, 200)) continue; const r2 = I.d.hide * I.d.hide;
-      for (let i = 0; i < B.N; i++) { const x = (B.box[i * 4] + B.box[i * 4 + 2]) / 2 + c.ox, z = (B.box[i * 4 + 1] + B.box[i * 4 + 3]) / 2 + c.oz; if (I.d.hideBox) { const dx = x - I.x, dz = z - I.z, c2 = Math.cos(I.rot), s2 = Math.sin(I.rot); if (Math.abs(dx * c2 - dz * s2) < I.d.hideBox[0] && Math.abs(dx * s2 + dz * c2) < I.d.hideBox[1]) set.add(i); } else if ((x - I.x) ** 2 + (z - I.z) ** 2 < r2) set.add(i); }
+      for (let i = 0; i < B.N; i++) { const x = (B.box[i * 4] + B.box[i * 4 + 2]) / 2 + c.ox, z = (B.box[i * 4 + 1] + B.box[i * 4 + 3]) / 2 + c.oz; if (I.d.hideBox) { const dx = x - I.x, dz = z - I.z, c2 = Math.cos(I.rot), s2 = Math.sin(I.rot), hb = I.d.hideBox; if (Math.abs(dx * c2 - dz * s2 - (hb[2] || 0)) < hb[0] && Math.abs(dx * s2 + dz * c2 - (hb[3] || 0)) < hb[1]) set.add(i); } else if ((x - I.x) ** 2 + (z - I.z) ** 2 < r2) set.add(i); }
     }
     return set;
   },
   clearAt(ch, x, z, r) { for (const I of instances()) { const span = 1 + Math.ceil((I.d.hide || 20) / CH); if (Math.abs(I.cx - ch.cx) > span || Math.abs(I.cz - ch.cz) > span) continue; const R = (I.d.hide || 20) + r; if ((x - I.x) ** 2 + (z - I.z) ** 2 < R * R) return true; } return false; },
-  find(name) { for (const I of instances()) if (I.d.name.startsWith(name)) return { x: I.x, z: I.z, y: City.inside(I.x, I.z) ? BASE : Math.max(0.2, Geo.height(I.x, I.z)) }; return null; },
+  find(name) { for (const I of instances()) if (I.d.name.startsWith(name)) return { x: I.x, z: I.z, rot: I.rot || 0, y: City.inside(I.x, I.z) ? BASE : Math.max(0.2, Geo.height(I.x, I.z)) }; return null; },
   defs: LANDMARKS, _built: built,
   within(x, z, r) { const out = []; for (const I of instances()) if (Math.abs(I.x - x) < r && Math.abs(I.z - z) < r) out.push({ name: I.d.name, x: I.x, z: I.z }); return out; },
   nearest(x, z, max = 400) { let best = null, bd = max * max; for (const I of instances()) { const d = (I.x - x) ** 2 + (I.z - z) ** 2; if (d < bd) { bd = d; best = I.d.name; } } return best; },

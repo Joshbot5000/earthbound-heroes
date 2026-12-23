@@ -20,7 +20,7 @@ export function detailedLandmarks(L) {
     for (let i = 0; i < 90; i++) { const px = Math.random() * w, py = Math.random() * h, rr = 2 + Math.random() * 5; x.fillStyle = 'rgba(55,45,32,0.75)'; x.beginPath(); x.ellipse(px, py, rr, rr * 1.3, 0, 0, 7); x.fill(); }
     for (let i = 0; i < 70; i++) { const gx = Math.random() * w, g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(70,60,45,0)'); g.addColorStop(1, 'rgba(70,60,45,0.22)'); x.fillStyle = g; x.fillRect(gx, Math.random() * h * 0.5, 2 + Math.random() * 10, h); }
   }, { rough: 0.95 });
-  const brick = () => texMat('brick', 256, 256, (x, w, h) => { x.fillStyle = '#7a5a46'; x.fillRect(0, 0, w, h); for (let r = 0; r < 32; r++) for (let k = -1; k < 9; k++) { const v = Math.random() * 40 - 20 | 0; x.fillStyle = `rgb(${150 + v},${86 + v * 0.6},${60 + v * 0.4})`; x.fillRect(k * 32 + (r % 2) * 16 + 1, r * 8 + 1, 30, 6); } }, { rep: 0.5, rough: 0.95 });
+  const brick = () => texMat('brick', 256, 256, (x, w, h) => { x.fillStyle = '#9a8670'; x.fillRect(0, 0, w, h); for (let r = 0; r < 32; r++) for (let k = -1; k < 9; k++) { const v = Math.random() * 40 - 20 | 0; x.fillStyle = `rgb(${172 + v},${124 + v * 0.7},${90 + v * 0.5})`; x.fillRect(k * 32 + (r % 2) * 16 + 1, r * 8 + 1, 30, 6); } }, { rep: 0.5, rough: 0.95 });
   const tuff = () => texMat('tuff', 256, 256, (x, w, h) => { x.fillStyle = '#8f8270'; x.fillRect(0, 0, w, h); for (let i = 0; i < 400; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '60,52,42' : '170,160,140'},${Math.random() * 0.3})`; x.fillRect(Math.random() * w, Math.random() * h, 3 + Math.random() * 12, 2 + Math.random() * 6); } }, { rough: 1 });
   // Portland stone (Buckingham Palace): pale grey-cream with fine coursing; a rusticated version with deep horizontal joints
   const portland = () => texMat('portland', 256, 256, (x, w, h) => { x.fillStyle = '#e4e0d4'; x.fillRect(0, 0, w, h); for (let r = 0; r < 8; r++) { x.fillStyle = 'rgba(120,115,100,0.25)'; x.fillRect(0, r * 32, w, 1); for (let k = 0; k < 4; k++) x.fillRect(k * 64 + (r % 2) * 32, r * 32, 1, 32); }
@@ -88,19 +88,46 @@ export function detailedLandmarks(L) {
       { const pa = P(a2 - 2, b2 - 2, t0), pb = P(50, 34, t0), len = pa.distanceTo(pb), ry = Math.atan2(pb.x - pa.x, pb.z - pa.z), sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(len, 0); sh.lineTo(len, 5); sh.lineTo(0, (keep ? 30 : top2 - 2)); sh.closePath();
         const g = new THREE.ExtrudeGeometry(sh, { depth: 1.2, bevelEnabled: false }); g.rotateY(-Math.PI / 2); g.rotateY(ry); g.translate(pa.x, 0, pa.z); K.add(g, BR); }
     }
-    // the cavea: stepped tiers of seating in brick and tuff from the podium up to the inner ring
-    const tiers = 14; for (let k = 0; k < tiers; k++) { const f = k / tiers, f1 = (k + 1) / tiers, a0 = 50 + f * 28, a1 = 50 + f1 * 28, b0 = 34 + f * 28, b1 = 34 + f1 * 28, y = 5 + f1 * 22;
-      const sh = new THREE.Shape(); sh.absellipse(0, 0, a1, b1, 0, Math.PI * 2, false); const hole = new THREE.Path(); hole.absellipse(0, 0, a0, b0, 0, Math.PI * 2, true); sh.holes.push(hole);
-      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.9, bevelEnabled: false, curveSegments: 72 }); g.rotateX(Math.PI / 2); g.translate(0, y, 0); K.add(g, k % 3 === 0 ? TU : BR); }
+    // the cavea as it stands today: the marble seating is long gone, leaving the skeleton that carried it - radial brick
+    // walls rising to the outer rings, concentric corridor walls pierced by arches, and fragments of the raking vaults.
+    // A short stretch of seating has been reconstructed at the east end.
+    const tiers = 14, cav = (f, t) => P(50 + f * 36, 34 + f * 36, t), yAt = (f, i) => 5 + f * ((intact(((i + 0.5) / N) * Math.PI * 2) ? 30 : 24 + 10 * Math.abs(Math.sin(i * 1.7)) * (0.6 + 0.4 * Math.sin(i * 0.37)) - 2) - 5);
+    const hsh = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    // a skewed slab spanning bay i between radial fractions f0..f1, top surface from y0 to y1, thickness th
+    const slab = (i, f0, f1, y0, y1, th, m) => { const t0 = i / N * Math.PI * 2, t1 = (i + 1) / N * Math.PI * 2, g = box(1, 1, 1), pa = g.attributes.position;
+      for (let v = 0; v < pa.count; v++) { const sx = pa.getX(v) > 0, sy = pa.getY(v) > 0, sz = pa.getZ(v) > 0, q = cav(sz ? f1 : f0, sx ? t1 : t0); pa.setXYZ(v, q.x, (sz ? y1 : y0) - (sy ? 0 : th), q.z); }
+      g.computeVertexNormals(); K.add(g, m); };
+    const RECON = i => { const t = ((i + 0.5) / N) * Math.PI * 2; return t < 0.2 || t > Math.PI * 2 - 0.2; };
+    for (let i = 0; i < N; i++) {
+      const t0 = i / N * Math.PI * 2, t1 = (i + 1) / N * Math.PI * 2, keep = intact((t0 + t1) / 2);
+      // two concentric corridor walls with arched passages, broken off along the top where the vaults fell
+      for (const f of [0.36, 0.7]) { const top = yAt(f, i) * (keep ? 1 : 0.7 + 0.3 * hsh(i, f * 10)) - 0.4, a = 50 + f * 36, bb = 34 + f * 36;
+        const st = [[0, Math.min(top, 10.5), 3.0, 6.0]]; if (top > 12) st.push([10.5, top - 10.5, 2.6, 5.0]);
+        for (const [y, h, ow, oh] of st) { if (h < 2) continue; const { m, w } = frame(a, bb, t0, t1, y); K.add(archPanel(w + 0.05, h, 1.3, ow, Math.min(oh, h - 0.8)), y ? BR : TU, m);
+          K.add(box(w + 0.06, 0.35, 1.6).translate(0, Math.min(oh, h - 0.8) + 0.4, -0.65), T, m.clone()); } }   // travertine impost band
+      // fragments of the raking vaults that carried the seats
+      if (!RECON(i)) { if (hsh(i, 1) > (keep ? 0.55 : 0.75)) slab(i, 0.36, 0.7, yAt(0.36, i), yAt(0.7, i), 0.9, BR);
+        if (keep && hsh(i, 2) > 0.5) slab(i, 0.7, 1.0, yAt(0.7, i), yAt(1.0, i) - 0.2, 0.9, BR);
+        if (hsh(i, 3) > 0.7) slab(i, 0.02, 0.36, 5.6, yAt(0.36, i), 0.8, TU); }
+      // the reconstructed sector: marble seat steps over a brick substructure
+      else for (let k = 0; k < tiers; k++) { const f0 = k / tiers * 0.7, f1 = (k + 1) / tiers * 0.7, y = 5 + (k + 1) * 0.7 / tiers * 25; slab(i, f0, f1 + 0.004, y, y, 0.45, k < 4 ? plain(0xe8e2d4, 0.6) : TU); }
+    }
     // the podium wall round the arena, and the arena: the exposed hypogeum with a reconstructed floor at the east end
     { const sh = new THREE.Shape(); sh.absellipse(0, 0, 50, 34, 0, Math.PI * 2, false); const hole = new THREE.Path(); hole.absellipse(0, 0, 43.5, 27.5, 0, Math.PI * 2, true); sh.holes.push(hole); const g = new THREE.ExtrudeGeometry(sh, { depth: 5, bevelEnabled: false, curveSegments: 72 }); g.rotateX(-Math.PI / 2); K.add(g, T); }
     for (let k = -6; k <= 6; k++) { const z = k * 4, half = 43 * Math.sqrt(Math.max(0, 1 - (z / 27.3) ** 2)); if (half < 4) continue; K.add(box(half * 2 - 2, 4.2 - Math.abs(k) * 0.08, 0.9).translate(0, 2.1, z), k % 2 ? BR : TU); }
     for (let x = -38; x <= 38; x += 5) { const half = 27 * Math.sqrt(Math.max(0, 1 - (x / 43.2) ** 2)); if (half < 3) continue; K.add(box(0.8, 3.6, half * 2 - 2).translate(x, 1.8, 0), BR); }
     { const sh = new THREE.Shape(); sh.absellipse(0, 0, 43.5, 27.5, -Math.PI / 2, Math.PI / 2, false); sh.lineTo(16, 27.5 * Math.sqrt(1 - (16 / 43.5) ** 2)); sh.lineTo(16, -27.5 * Math.sqrt(1 - (16 / 43.5) ** 2)); const g = new THREE.ExtrudeGeometry(sh, { depth: 0.35, bevelEnabled: false, curveSegments: 40 }); g.rotateX(-Math.PI / 2); g.translate(0, 4.4, 0); K.add(g, plain(0x9a7a56, 0.85)); }
     K.add(box(190, 0.2, 160).translate(0, -0.05, 0), TU);
-    // the 19th-century brick buttresses that hold up the broken ends of the outer ring
-    for (const t of [Math.PI + 0.32, 2 * Math.PI - 0.38]) { const p = P(A + 1, Bm + 1, t), sgn = t < 4.7 ? 1 : -1, tan = new THREE.Vector3(-A * Math.sin(t), 0, Bm * Math.cos(t)).normalize().multiplyScalar(sgn);
-      const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(16, 0); sh.lineTo(0, 47); sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, { depth: 7, bevelEnabled: false }); g.translate(0, 0, -3.5); g.rotateY(Math.atan2(tan.x, tan.z) - Math.PI / 2); g.translate(p.x, 0, p.z); K.add(g, BR); }
+    // the 19th-century brick buttresses at the broken ends: Stern's (1807, east) a stepped spur with its arches walled
+    // up, Valadier's (1820s, west) the arcade itself continued in brick, stepping down bay by bay
+    const BUT = []; for (const [tEnd, dir, open] of [[2 * Math.PI - 0.38, 1, false], [Math.PI + 0.32, -1, true]]) {
+      const dt = Math.PI * 2 / N, tops = [47.1, 33.9, 22.3, 10.5];
+      for (let k = 0; k < 4; k++) { const ta = tEnd + dir * k * dt, tb = ta + dir * dt, t0 = Math.min(ta, tb), t1 = Math.max(ta, tb), top = tops[k];
+        for (const [y, h, ow, oh] of [[0, 10.5, 4.2, 7.1], [10.5, 11.8, 4.2, 6.6], [22.3, 11.6, 4.2, 6.4], [33.9, 13.2, 0, 0]]) { if (y >= top - 0.1) break;
+          const { m, w } = frame(A + 0.2 + k * 0.9, Bm + 0.2 + k * 0.9, t0, t1, y); K.add(archPanel(w + 0.05, h, 3.2 + k * 0.9, ow, oh), BR, m);
+          if (!open && ow) K.add(box(ow + 0.1, oh, 0.6).translate(0, oh / 2, -1.6), plain(0x6e4c3a, 0.95), m.clone());
+          K.add(box(w + 0.3, 0.4, 3.6 + k * 0.9).translate(0, h - 0.2, -1.4 - k * 0.45), T, m.clone()); }
+        BUT.push([t0, t1, top, A + 0.2 + k * 0.9, Bm + 0.2 + k * 0.9, 3.2 + k * 0.9]); } }
     K.into(b);
     // collision that matches what is drawn: walls with walk-through ground-floor arches, every seating tier, the podium,
     // the arena floor and the hypogeum walls. A solid is [x, z, width, depth, bottom, top, rotation].
@@ -110,8 +137,12 @@ export function detailedLandmarks(L) {
       if (keep) { seg(A - 1.2, Bm - 1.2, t0, t1, 2.4, 0, 10.5, 0, 0.17); seg(A - 1.2, Bm - 1.2, t0, t1, 2.4, 0, 10.5, 0.83, 1); seg(A - 1.2, Bm - 1.2, t0, t1, 2.4, 7.1, 47.1); }
       else seg(A - 1.2, Bm - 1.2, t0, t1, 2.4, 0, 1.5 + 5 * Math.abs(Math.sin(i * 2.3)) * 0.4);
       seg(A - 7, Bm - 7, t0, t1, 2.0, 0, 6.6, 0, 0.19); seg(A - 7, Bm - 7, t0, t1, 2.0, 0, 6.6, 0.81, 1); seg(A - 7, Bm - 7, t0, t1, 2.0, 6.4, top2); }
-    const T40 = 40; for (let k = 0; k < tiers; k++) { const f = (k + 0.5) / tiers, a = 50 + f * 28, bb = 34 + f * 28, y = 5 + (k + 1) / tiers * 22;
-      for (let i = 0; i < T40; i++) seg(a, bb, i / T40 * Math.PI * 2, (i + 1) / T40 * Math.PI * 2, 28 / tiers + 0.15, 0, y); }
+    const T40 = 40;
+    for (let i = 0; i < N; i++) { const t0 = i / N * Math.PI * 2, t1 = (i + 1) / N * Math.PI * 2, keep = intact((t0 + t1) / 2);
+      for (const f of [0.36, 0.7]) { const top = yAt(f, i) * (keep ? 1 : 0.7 + 0.3 * hsh(i, f * 10)) - 0.4, a = 50 + f * 36 - 0.65, bb = 34 + f * 36 - 0.65;
+        seg(a, bb, t0, t1, 1.3, 0, Math.min(top, 6.3), 0, 0.22); seg(a, bb, t0, t1, 1.3, 0, Math.min(top, 6.3), 0.78, 1); if (top > 6) seg(a, bb, t0, t1, 1.3, 6, top); }
+      if (RECON(i)) for (let k = 0; k < tiers; k++) { const f = (k + 0.5) / tiers * 0.7; seg(50 + f * 36, 34 + f * 36, t0, t1, 36 * 0.7 / tiers + 0.1, 0, 5 + (k + 1) * 0.7 / tiers * 25); } }
+    for (const [t0, t1, top, a, bb, d] of BUT) seg(a - d / 2, bb - d / 2, t0, t1, d, 0, top);
     for (let i = 0; i < T40; i++) seg(46.75, 30.75, i / T40 * Math.PI * 2, (i + 1) / T40 * Math.PI * 2, 6.6, 0, 5);
     for (let x = 0; x < 43; x += 6) { const xc = x + 3, half = 27.5 * Math.sqrt(Math.max(0, 1 - (Math.min(xc + 3, 43.4) / 43.5) ** 2)); if (half > 1) b.solids.push([xc, 0, 6, half * 2, 0, 4.75, 0]); }
     for (let k = -6; k <= 6; k++) { const z = k * 4, half = 43 * Math.sqrt(Math.max(0, 1 - (z / 27.3) ** 2)); if (half >= 4) b.solids.push([0, z, half * 2 - 2, 0.9, 0, 4.2 - Math.abs(k) * 0.08, 0]); }

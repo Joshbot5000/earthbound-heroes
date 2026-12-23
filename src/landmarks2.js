@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Geo } from './geo.js';
 import { westminsterAbbey, cathedral, palaceOfWestminster } from './gothic.js';
+import { pantheon, stPeters, stPauls } from './classic.js';
 
 export function moreLandmarks(L) {
   const { B, MAT, canvas, onion, dome, pediment, archFill, column, pyramid } = L;
@@ -261,10 +262,8 @@ export function moreLandmarks(L) {
   add('Sacré-Cœur', 48.88671, 2.34310, () => { const b = new B(), w = C(0xf4f2ec, 0.6); b.box(85, 25, 35, w, 0, 0, 0); domeAt(b, 0, 0, 13, 25, w, 22, 16, true); for (const [x, z] of [[-24, -10], [24, -10], [-24, 10], [24, 10]]) domeAt(b, x, z, 5, 25, w, 8, 8, true); b.box(14, 70, 14, w, 40, 0, 0); domeAt(b, 40, 0, 6, 70, w, 6, 8, true);
     for (let i = 0; i < 3; i++) archFill(b, 6, 4, 4, w, -40 - 2, 6 + i * 0, -10 + i * 10, Math.PI / 2); return b; }, { hide: 60, terrain: { r: 450, h: 130, shape: 'hill' } });
   add('Les Invalides', 48.85547, 2.31257, () => { const b = palace({ len: 200, dep: 30, h: 18, mat: MAT().lime, roof: C(0x4a5058, 0.5, 0.3), mansard: true, centre: 30 }); const d = new B(); dome(d, 14, 0, MAT().gold, 18, 16, true); d.g.position.set(0, 18, 120); b.g.add(d.g); b.box(56, 30, 56, MAT().lime, 0, 0, 120); for (const q of d.solids) b.solids.push([q[0], q[1] + 120, q[2], q[3], q[4] + 18, q[5] + 18, q[6]]); b.box(120, 0.2, 220, C(0x5a8a3a, 1), 0, -0.1, -150, false); return b; }, { hide: 170 });
-  add('Pantheon (Rome)', 41.89861, 12.47687, () => { const b = new B(), s = C(0xc8bca4, 0.9); b.cyl(22, 22, 22, s, 0, 0, 0, 32); b.sphere(22, MAT().lead, 0, 22, 0, 0.6, true); b.box(34, 22, 16, s, 0, 0, -28); for (let i = 0; i < 8; i++) column(b, 0.8, 12, MAT().pentelic, -14 + i * 4, 0, -36); b.box(34, 2.5, 16, s, 0, 12, -32, false); pediment(b, 34, 5.5, 16, s, 0, 14.5, -32, Math.PI / 2 * 0); b.box(80, 0.2, 60, C(0xb8ac98, 0.95), 0, -0.1, -50, false); return b; }, { hide: 50 });
-  add("St Peter's Basilica", 41.90222, 12.45333, () => { const b = new B(), s = C(0xe0d4bc, 0.85); b.box(115, 45, 60, s, 0, 0, 40); b.box(60, 45, 210, s, 0, 0, -20); b.box(150, 45, 50, s, 0, 0, -30); dome(b, 21, 45, C(0x8a9a9a, 0.5, 0.3), 30, 16, true);
-    for (let i = 0; i < 8; i++) column(b, 1.4, 27, s, -45 + i * 13, 0, 71); for (let i = 0; i < 12; i++) b.box(1.4, 5.5, 1.4, s, -50 + i * 9, 45, 71, false);
-    for (const s2 of [-1, 1]) { const col = new THREE.CylinderGeometry(1, 1, 20, 40, 1, true, s2 > 0 ? 0 : Math.PI, Math.PI); col.scale(100, 1, 120); b.mesh(col, s, 0, 10, 220).material.side = THREE.DoubleSide; } b.box(1.4, 25, 1.4, C(0xd8c8a8, 0.9), 0, 0, 220); b.box(260, 0.2, 260, C(0xb8ac98, 0.95), 0, -0.1, 200, false); return b; }, { hide: 140 });
+  add('Pantheon (Rome)', 41.89861, 12.47687, () => pantheon(L), { hide: 70, hideBox: [36, 60, 0, -25] });
+  add("St Peter's Basilica", 41.90222, 12.45333, () => stPeters(L), { hide: 200, rot: Math.PI / 2, hideBox: [135, 225, 0, 120] });
   add('Florence Cathedral', 43.77314, 11.25596, () => { const b = gothic({ len: 153, w: 38, h: 43, mat: tex('duomo', 128, 128, (x, w, h) => { x.fillStyle = '#f2ede2'; x.fillRect(0, 0, w, h); x.fillStyle = '#2f6a4a'; for (let i = 0; i < 4; i++) { x.fillRect(i * 32, 0, 5, h); x.fillRect(0, i * 32, w, 4); } x.fillStyle = '#c86a6a'; for (let i = 0; i < 4; i++) x.fillRect(i * 32 + 12, 12, 8, 8); }, [10, 4]), roof: C(0xb8502e, 0.7), towerW: 15, towerH: 84, spire: false, apse: true });
     const ex = new THREE.SphereGeometry(23, 8, 12, 0, Math.PI * 2, 0, Math.PI / 2); ex.scale(1, 1.6, 1); b.mesh(ex, C(0xb8502e, 0.7), 60, 55, 0); b.cyl(23.5, 23.5, 12, C(0xf2ede2, 0.8), 60, 43, 0, 8); b.cyl(3, 2.5, 8, white(), 60, 92, 0, 8, false); b.sphere(1.3, MAT().gold, 60, 101.5, 0); b.solids.push([60, 0, 46, 46, 43, 90, 0]); b.g.children.forEach(o => { if (o.position.x < -70) o.position.z += 30; }); return b; }, { hide: 100 });
   add("St Mark's Campanile", 45.43386, 12.33906, () => { const b = new B(), br = C(0xa84a32, 0.9); b.box(12, 50, 12, br, 0, 0, 0); b.box(12.5, 11, 12.5, white(), 0, 50, 0); b.box(10, 9, 10, br, 0, 61, 0); b.cone(7.2, 19, C(0x4a8a6a, 0.5, 0.3), 0, 70, 0, 4); b.sphere(1, MAT().gold, 0, 90, 0);
