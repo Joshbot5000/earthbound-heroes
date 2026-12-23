@@ -10,7 +10,7 @@ import { region, regionFor } from './regions.js';
 import { makeFacadeTextures, facadeMaterial, MeshBuilder } from './buildings.js';
 import { cityMaterials, maskTexture, streetMeshes, bridgeSolids } from './citymesh.js';
 import { insideSolid, nearestWall, rayPrism, topAt } from './solid.js';
-import { Landmarks } from './landmarks.js';
+import { Landmarks, surfTop } from './landmarks.js';
 
 const key = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
 const ROAD = 7, WALK = 4, INSET = ROAD + WALK;
@@ -42,7 +42,7 @@ function gridTexture(lot, reg) {
 
 export class World {
   constructor(scene, q) {
-    this.scene = scene; this.q = q; this.chunks = new Map(); this.dyn = []; this.queue = []; this.stamp = 0;
+    this.scene = scene; this.q = q; this.chunks = new Map(); this.dyn = []; this.queue = []; this.stamp = 0; this.bigs = new Set(); this.surfs = new Set();
     this.collected = new Set(); try { this.collected = new Set(JSON.parse(localStorage.getItem('eh.orbs') || '[]')); } catch (e) { }
     const detail = canvasTex(256, (x, S) => { x.fillStyle = '#b8b8b8'; x.fillRect(0, 0, S, S); speckle(x, S, 9000, 0.16); });
     this.matRural = new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 0.95, metalness: 0 });
@@ -149,7 +149,7 @@ export class World {
     if (inCity) this.genCity(ch, R);
     else if (ch.urban) this.genGrid(ch, R, mid);
     else this.genRural(ch, R);
-    for (const L of ch.marks) for (const s of L.solids) ch.boxes.push(s);
+    for (const L of ch.marks) { for (const s of L.solids) { ch.boxes.push(s); if (s.minx < x0 || s.maxx > x0 + CH || s.minz < z0 || s.maxz > z0 + CH) this.bigs.add(s); } if (L.surf) { L.surf._ch = ch; this.surfs.add(L.surf); } }
     return ch;
   }
   genRural(ch, R) {
@@ -317,6 +317,7 @@ export class World {
       const list = far && ch.footFar ? ch.footFar.concat(ch.foot.filter(f => !f.perim)) : ch.foot;
       for (const f of list) { const info = mb.building({ ...f, parapet: !far && f.parapet }); n++; const bx = f.box; if (bx && info && !f.perim) { bx.y1 = info.y1; bx.maxy = info.roof ? info.y1 + info.rh : info.y1; if (info.roof) { bx.roofK = info.roof; bx.ob = info.ob; bx.rh = info.rh; } else bx.roofK = 0; } }
     }
+    if (mb.extra && !ch.plant) { ch.plant = true; for (const e of mb.extra) ch.boxes.push(e); }   // rooftop plant is solid too
     if (!n || mb.empty) return null;
     const m = new THREE.Mesh(mb.geometry(), this.facade(ch.regKey)); m.castShadow = true; m.receiveShadow = true;
     if (tops.length) {
@@ -396,7 +397,7 @@ export class World {
       this.cc = { x: cx, z: cz }; this.queue.length = 0;
       for (const [k, ch] of this.chunks) {
         const d = Math.max(Math.abs(ch.cx - cx), Math.abs(ch.cz - cz));
-        if (d > Rb + 1) { this.dropGround(ch); this.dropBuildings(ch); G.props && G.props.dropChunk(ch); this.chunks.delete(k); }
+        if (d > Rb + 1) { for (const L of ch.marks) { for (const s of L.solids) this.bigs.delete(s); if (L.surf) this.surfs.delete(L.surf); } this.dropGround(ch); this.dropBuildings(ch); G.props && G.props.dropChunk(ch); this.chunks.delete(k); }
         else { if (d > Rg + 1) this.dropGround(ch); }
       }
       for (let r = 0; r <= Rb; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
@@ -428,7 +429,7 @@ export class World {
     ch.orbs.forEach((o, i) => { mx.makeTranslation(o[0], o[1], o[2]); m.setMatrixAt(i, mx); }); m.frustumCulled = false; ch.orbMesh = m; this.scene.add(m);
   }
   loadAll(px, pz) { this.cc = { x: 1e9, z: 1e9 }; this.update(px, pz, 1e9); }
-  reset() { for (const ch of this.chunks.values()) { this.dropGround(ch); this.dropBuildings(ch); } G.props && G.props.clear(); this.chunks.clear(); this.queue.length = 0; this.cc = { x: 1e9, z: 1e9 }; for (const d of this.dyn) if (d.mesh) this.scene.remove(d.mesh); this.dyn.length = 0; }
+  reset() { for (const ch of this.chunks.values()) { this.dropGround(ch); this.dropBuildings(ch); } G.props && G.props.clear(); this.chunks.clear(); this.bigs.clear(); this.surfs.clear(); this.queue.length = 0; this.cc = { x: 1e9, z: 1e9 }; for (const d of this.dyn) if (d.mesh) this.scene.remove(d.mesh); this.dyn.length = 0; }
   updateFar(cx, cz) {
     const N = this.farN, g = this.far.geometry, p = g.attributes.position, col = g.attributes.color, c = [0, 0, 0], Rg = this.q.groundR;
     this.far.position.set((cx + 0.5) * CH - CH / 2, 0, (cz + 0.5) * CH - CH / 2);
@@ -461,6 +462,7 @@ export class World {
       const ch = this.chunks.get(key(cx, cz)); if (!ch) continue;
       for (const b of ch.boxes) if (b._q !== st && b.maxx > minx && b.minx < maxx && b.maxz > minz && b.minz < maxz) { b._q = st; cb(b); }
     }
+    for (const b of this.bigs) if (b._q !== st && b.maxx > minx && b.minx < maxx && b.maxz > minz && b.minz < maxz) { b._q = st; cb(b); }
     for (const b of this.dyn) if (b.solid && b.maxx > minx && b.minx < maxx && b.maxz > minz && b.minz < maxz) cb(b);
   }
   // Move a vertical cylinder out of buildings, street furniture and onto the ground. Mutates p and v.
@@ -479,6 +481,9 @@ export class World {
       const vn = v.x * ox + v.z * oz; if (vn < 0) { v.x -= vn * ox; v.z -= vn * oz; }
       out.wall = { x: ox, z: oz, box: b };
     });
+    // landmark surfaces: feet never end up below anything drawn underfoot
+    for (const s of this.surfs) if (p.x > s.minx && p.x < s.maxx && p.z > s.minz && p.z < s.maxz) { const t = surfTop(s, p.x, p.z);
+      if (t > p.y - 0.03 && t < p.y + 0.75 + Math.max(0, -v.y) * 0.035 && v.y <= 0.5) { p.y = t; if (v.y < 0) v.y = 0; out.grounded = true; } }
     if (G.props && !noProps) G.props.collide(p, r, h, v, out);
     const g = this.groundAt(p.x, p.z);
     if (p.y <= g) { p.y = g; if (v.y < 0) v.y = 0; out.grounded = true; }

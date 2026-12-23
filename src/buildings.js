@@ -307,7 +307,10 @@ export class MeshBuilder {
     const P = (i, j, yy) => [cx + ux * a * i - uz * b * j, yy, cz + uz * a * i + ux * b * j];
     const c = [P(-1, -1, y), P(1, -1, y), P(1, 1, y), P(-1, 1, y)], t = c.map(p => [p[0], y + h, p[2]]);
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, mx = (c[i][0] + c[j][0]) / 2 - cx, mz = (c[i][2] + c[j][2]) / 2 - cz; this.poly([c[i], c[j], t[j], t[i]], col, B, [mx, mz]); }
-    this.poly(t, col, B); return {};
+    this.poly(t, col, B);
+    if (h > 0.5) { const ring = new Float32Array(8); c.forEach((p, i) => { ring[i * 2] = p[0]; ring[i * 2 + 1] = p[2]; }); let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const p of c) { a0 = Math.min(a0, p[0]); a1 = Math.max(a1, p[0]); b0 = Math.min(b0, p[2]); b1 = Math.max(b1, p[2]); }
+      (this.extra || (this.extra = [])).push({ minx: a0, maxx: a1, minz: b0, maxz: b1, miny: y, maxy: y + h, rings: [ring], plant: true }); }
+    return {};
   }
   // flat pilasters either side of every real corner of the outer wall
   piers(r, sg, y0, y1, col, B) {

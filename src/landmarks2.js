@@ -3,6 +3,7 @@
 // size, proportions and colours, at its real coordinates.
 import * as THREE from 'three';
 import { Geo } from './geo.js';
+import { westminsterAbbey, cathedral, palaceOfWestminster } from './gothic.js';
 
 export function moreLandmarks(L) {
   const { B, MAT, canvas, onion, dome, pediment, archFill, column, pyramid } = L;
@@ -13,6 +14,7 @@ export function moreLandmarks(L) {
   // ---------- parametric pieces ----------
   // a gothic cathedral: nave with steep roof, aisles, transept, west towers with spires, pinnacles
   function gothic(o) {
+    if (!o.mat || !o.mat.map) return cathedral(L, { ...o, mat: o.mat || C(0xd8cdb2, 0.9) });
     const b = new B(), m = MAT(), st = o.mat || stone(), rf = o.roof || m.lead, Lg = o.len, W = o.w, H = o.h;
     b.box(Lg, H, W * 0.42, st, 0, 0, 0); for (const s of [-1, 1]) b.box(Lg * 0.9, H * 0.6, W * 0.29, st, Lg * 0.04, 0, s * W * 0.355);
     const r = new THREE.ConeGeometry(W * 0.3, H * 0.35, 4); r.rotateY(Math.PI / 4); r.scale(1, 1, Lg / (W * 0.42)); r.rotateY(Math.PI / 2); b.mesh(r, rf, 0, H + H * 0.175, 0);
@@ -97,7 +99,7 @@ export function moreLandmarks(L) {
 
   // ---------- the landmarks ----------
   const P = [];
-  const add = (name, lat, lon, build, o = {}) => P.push({ name, lat, lon, build, hide: o.hide ?? 40, rot: o.rot || 0, terrain: o.terrain, pad: o.pad });
+  const add = (name, lat, lon, build, o = {}) => P.push({ name, lat, lon, build, hide: o.hide ?? 40, rot: o.rot || 0, terrain: o.terrain, pad: o.pad, hideBox: o.hideBox });
   const summit = (h = 3) => () => { const b = new B(); b.cyl(1.2, 1.2, 0.6, C(0x8a8a8a, 0.9), 0, -0.3, 0, 8, false); b.box(0.25, h, 0.25, C(0x6a4a2a, 0.8), 0, 0, 0, false); b.box(1.4, 0.25, 0.25, C(0x6a4a2a, 0.8), 0, h * 0.7, 0, false); return b; };
 
   // Europe
@@ -252,7 +254,8 @@ export function moreLandmarks(L) {
   add('Sky Tower (Auckland)', -36.84846, 174.76220, () => tvTower({ base: 6, top: 6, shaft: 186, mat: C(0xd8d8d4, 0.7), pods: [[186, 20, 24, C(0xe8e8e8, 0.3, 0.3)], [212, 9, 8, C(0xe8e8e8, 0.3, 0.3)]], ant: 108 }), { hide: 30 });
 
   // ---------- batch 4 ----------
-  add('Westminster Abbey', 51.49933, -0.12731, () => gothic({ len: 160, w: 50, h: 31, mat: C(0xc8bca0, 0.9), roof: MAT().lead, towerW: 12, towerH: 69, spire: false, transept: true, apse: true, rose: true, pin: 6 }), { hide: 85, rot: 0.05 });
+  add('Westminster Abbey', 51.49933, -0.12731, () => westminsterAbbey(L), { hide: 95, rot: 0.05 });
+  add('Palace of Westminster', 51.49952, -0.12487, () => palaceOfWestminster(L), { hide: 150, rot: -0.19, hideBox: [76, 153] });
   add('Tower of London', 51.50810, -0.07595, () => { const b = new B(), s = C(0xd8d0c0, 0.9), rag = C(0x9a9284, 0.95); b.box(36, 27, 32, s, 0, 0, 0); for (const [x, z] of [[-18, -16], [18, -16], [18, 16]]) { b.box(6, 34, 6, s, x, 0, z); b.cone(3.6, 5, MAT().lead, x, 34, z, 4); b.sphere(0.5, MAT().gold, x, 39.5, z); } b.cyl(4, 4, 34, s, -18, 0, 16, 16); b.sphere(4, MAT().lead, -18, 34, 16, 1.4, true);
     for (let i = 0; i < 18; i++) for (const s2 of [-1, 1]) b.box(1, 1.3, 1, s, -17 + i * 2, 27, s2 * 16, false); fortWalls(b, [[-90, -80], [90, -80], [90, 80], [-90, 80]], 12, 4, rag, 7); fortWalls(b, [[-120, -110], [120, -110], [120, 110], [-120, 110]], 7, 3, rag, 6); b.box(240, 0.3, 220, C(0x5a7a3a, 1), 0, -0.15, 0, false); return b; }, { hide: 130 });
   add('Sacré-Cœur', 48.88671, 2.34310, () => { const b = new B(), w = C(0xf4f2ec, 0.6); b.box(85, 25, 35, w, 0, 0, 0); domeAt(b, 0, 0, 13, 25, w, 22, 16, true); for (const [x, z] of [[-24, -10], [24, -10], [-24, 10], [24, 10]]) domeAt(b, x, z, 5, 25, w, 8, 8, true); b.box(14, 70, 14, w, 40, 0, 0); domeAt(b, 40, 0, 6, 70, w, 6, 8, true);

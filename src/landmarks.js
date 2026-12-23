@@ -570,6 +570,40 @@ function instances() {
   }
   return inst;
 }
+// a walkable height map of everything a landmark's surfaces hold up (steps, terraces, roofs, parapets), rasterised
+// from its own triangles, so standing on any part of it is exactly where it is drawn - no sinking into it anywhere
+function surfFor(I, y0) {
+  const b = built(I); if (b.surf !== undefined) return b.surf && { ...b.surf, cx: I.x, cz: I.z, y0, cs: Math.cos(I.rot), sn: Math.sin(I.rot), ...wbox(b.surf, I) };
+  const g = b.g, inv = new THREE.Matrix4(); g.updateMatrixWorld(true); inv.copy(g.matrixWorld).invert();
+  const box = new THREE.Box3(); const meshes = [], moving = new Set(); for (const v of Object.values(g.userData)) if (v && v.isObject3D) v.traverse(o => moving.add(o)); g.traverse(o => { if (o.isMesh && o.visible && !moving.has(o) && !o.material.transparent && o.geometry.attributes.position) { const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); meshes.push([o, m]); o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(m)); } });
+  if (box.isEmpty()) return (b.surf = null);
+  const area = (box.max.x - box.min.x) * (box.max.z - box.min.z), c = Math.max(0.5, Math.sqrt(area / 300000)), nx = Math.ceil((box.max.x - box.min.x) / c) + 1, nz = Math.ceil((box.max.z - box.min.z) / c) + 1;
+  const H = new Float32Array(nx * nz).fill(-1e9), A = new THREE.Vector3(), Bv = new THREE.Vector3(), Cv = new THREE.Vector3(), x0 = box.min.x, z0 = box.min.z;
+  for (const [o, m] of meshes) { const P = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : P.count;
+    for (let t = 0; t < n; t += 3) { const i0 = ix ? ix.getX(t) : t, i1 = ix ? ix.getX(t + 1) : t + 1, i2 = ix ? ix.getX(t + 2) : t + 2;
+      A.fromBufferAttribute(P, i0).applyMatrix4(m); Bv.fromBufferAttribute(P, i1).applyMatrix4(m); Cv.fromBufferAttribute(P, i2).applyMatrix4(m);
+      const ux = Bv.x - A.x, uy = Bv.y - A.y, uz = Bv.z - A.z, vx = Cv.x - A.x, vy = Cv.y - A.y, vz = Cv.z - A.z, Nx = uy * vz - uz * vy, Ny = uz * vx - ux * vz, Nz = ux * vy - uy * vx, Nl = Math.hypot(Nx, Ny, Nz);
+      if (!Nl || Math.abs(Ny) / Nl < 0.35) continue;   // walls and steep faces are not floors
+      const det = ux * vz - uz * vx; if (Math.abs(det) < 1e-9) continue;
+      const i0x = Math.max(0, Math.floor((Math.min(A.x, Bv.x, Cv.x) - x0) / c)), i1x = Math.min(nx - 1, Math.ceil((Math.max(A.x, Bv.x, Cv.x) - x0) / c)), j0 = Math.max(0, Math.floor((Math.min(A.z, Bv.z, Cv.z) - z0) / c)), j1 = Math.min(nz - 1, Math.ceil((Math.max(A.z, Bv.z, Cv.z) - z0) / c));
+      for (let j = j0; j <= j1; j++) for (let i = i0x; i <= i1x; i++) { const px = x0 + i * c - A.x, pz = z0 + j * c - A.z, s = (px * vz - pz * vx) / det, r = (ux * pz - uz * px) / det, e = -0.02;
+        if (s < e || r < e || s + r > 1 - e) continue; const y = A.y + s * uy + r * vy, k = j * nx + i; if (y > H[k]) H[k] = y; }
+      // thin parts (copings, flyers, rails) can fall between cell centres: splat their corners and middle too
+      for (const P2 of [A, Bv, Cv]) { const i = Math.round((P2.x - x0) / c), j = Math.round((P2.z - z0) / c); if (i >= 0 && j >= 0 && i < nx && j < nz && P2.y > H[j * nx + i]) H[j * nx + i] = P2.y; }
+      { const mx = (A.x + Bv.x + Cv.x) / 3, mz = (A.z + Bv.z + Cv.z) / 3, my = (A.y + Bv.y + Cv.y) / 3, i = Math.round((mx - x0) / c), j = Math.round((mz - z0) / c); if (i >= 0 && j >= 0 && i < nx && j < nz && my > H[j * nx + i]) H[j * nx + i] = my; } } }
+  b.surf = { x0, z0, c, nx, nz, H, lx0: box.min.x, lx1: box.max.x, lz0: box.min.z, lz1: box.max.z };
+  return surfFor(I, y0);
+}
+function wbox(s, I) { const cs = Math.cos(I.rot), sn = Math.sin(I.rot); let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [lx, lz] of [[s.lx0, s.lz0], [s.lx1, s.lz0], [s.lx1, s.lz1], [s.lx0, s.lz1]]) { const x = I.x + lx * cs + lz * sn, z = I.z - lx * sn + lz * cs; a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } return { minx: a, maxx: b, minz: c, maxz: d }; }
+// the surface height under a world point, or -1e9 off the landmark
+export function surfTop(s, x, z) {
+  const dx = x - s.cx, dz = z - s.cz, lx = dx * s.cs - dz * s.sn, lz = dx * s.sn + dz * s.cs, fx = (lx - s.x0) / s.c, fz = (lz - s.z0) / s.c, i = Math.round(fx), j = Math.round(fz);
+  if (i < 0 || j < 0 || i >= s.nx || j >= s.nz) return -1e9; const h = s.H[j * s.nx + i]; if (h < -1e8) return -1e9;
+  // smooth between cell centres where all four hold the same surface (slopes, steps' treads), else the nearest cell
+  const i0 = Math.min(s.nx - 2, Math.max(0, Math.floor(fx))), j0 = Math.min(s.nz - 2, Math.max(0, Math.floor(fz))), a = s.H[j0 * s.nx + i0], b = s.H[j0 * s.nx + i0 + 1], c = s.H[(j0 + 1) * s.nx + i0], d = s.H[(j0 + 1) * s.nx + i0 + 1];
+  if (Math.max(a, b, c, d) - Math.min(a, b, c, d) < s.c * 1.2) { const u = Math.min(1, Math.max(0, fx - i0)), w = Math.min(1, Math.max(0, fz - j0)); return (a + (b - a) * u) * (1 - w) + (c + (d - c) * u) * w + s.y0; }
+  return h + s.y0;
+}
 function solidsFor(I, y0) {
   const b = built(I), cs = Math.cos(I.rot), sn = Math.sin(I.rot), out = [];
   for (const [lx, lz, w, d, y1, y2, ry] of b.solids) {
@@ -588,7 +622,7 @@ export const Landmarks = {
       // align with the real road across it where there is one (Tower Bridge)
       if (I.d.road && City.active && !I.aligned) { const R = City.active.r; let best = null, bd = 1e9; for (let e = 0; e < R.E; e++) { if (!City.active.names[R.name[e]].startsWith(I.d.road)) continue; const j = R.ps[e], dx = R.v[j * 2] - I.x, dz = R.v[j * 2 + 1] - I.z, dd = dx * dx + dz * dz; if (dd < bd && R.ps[e + 1] - j > 1) { bd = dd; best = [R.v[j * 2 + 2] - R.v[j * 2], R.v[j * 2 + 3] - R.v[j * 2 + 1]]; } } if (best && bd < 300 * 300) I.rot = Math.atan2(best[0], best[1]); I.aligned = true; }
       const y = City.inside(I.x, I.z) ? BASE : Math.max(0.2, Geo.height(I.x, I.z));
-      out.push({ name: I.d.name, x: I.x, z: I.z, solids: solidsFor(I, y), build: () => { const b = built(I); b.g.position.set(I.x, y, I.z); b.g.rotation.y = I.rot; b.g.userData.inst = I; live.add(b.g); return b.g; } });
+      out.push({ name: I.d.name, x: I.x, z: I.z, solids: solidsFor(I, y), surf: surfFor(I, y), build: () => { const b = built(I); b.g.position.set(I.x, y, I.z); b.g.rotation.y = I.rot; b.g.userData.inst = I; live.add(b.g); return b.g; } });
     }
     return out;
   },
@@ -597,7 +631,7 @@ export const Landmarks = {
     const set = new Set(), B = c.b;
     for (const I of instances()) {
       if (!I.d.hide || !City.inside(I.x, I.z, 200)) continue; const r2 = I.d.hide * I.d.hide;
-      for (let i = 0; i < B.N; i++) { const x = (B.box[i * 4] + B.box[i * 4 + 2]) / 2 + c.ox, z = (B.box[i * 4 + 1] + B.box[i * 4 + 3]) / 2 + c.oz; if ((x - I.x) ** 2 + (z - I.z) ** 2 < r2) set.add(i); }
+      for (let i = 0; i < B.N; i++) { const x = (B.box[i * 4] + B.box[i * 4 + 2]) / 2 + c.ox, z = (B.box[i * 4 + 1] + B.box[i * 4 + 3]) / 2 + c.oz; if (I.d.hideBox) { const dx = x - I.x, dz = z - I.z, c2 = Math.cos(I.rot), s2 = Math.sin(I.rot); if (Math.abs(dx * c2 - dz * s2) < I.d.hideBox[0] && Math.abs(dx * s2 + dz * c2) < I.d.hideBox[1]) set.add(i); } else if ((x - I.x) ** 2 + (z - I.z) ** 2 < r2) set.add(i); }
     }
     return set;
   },
@@ -613,6 +647,7 @@ export const Landmarks = {
       if (u.wheel) { u.wheel.rotation.x += dt * 0.0045 * 60 / 60; for (const p of u.pods) p.rotation.x = -u.wheel.rotation.x; }
       if (u.eiffel) { const n = G.sky ? G.sky.night : 0; u.eiffel.iron.emissiveIntensity = n * 0.55; u.eiffel.frieze.emissiveIntensity = n * 0.6; const ms = G.sky ? G.sky.now() : Date.now(), min = new Date(ms + 3600000).getUTCMinutes(); const on = n > 0.5 && min < 5 ? 1 : 0; u.sparkle.material.uniforms.uA.value = on * 2.5; u.sparkle.material.uniforms.uT.value = G.time; u.sparkle.visible = on > 0; }
       if (u.glow || u.sail) { const n = G.sky ? G.sky.night : 0; if (u.glow) { u.glow.emissiveIntensity = n * 2.2; u.glow.emissive.setHSL((G.time * 0.05) % 1, 0.8, 0.5); } if (u.sail) u.sail.emissiveIntensity = n * 0.8; }
+      if (u.winGlow) { const n = G.sky ? G.sky.night : 0; for (const mm of u.winGlow) mm.emissiveIntensity = n * 0.85; }
       if (u.flag) { const t = G.time; u.flag.rotation.y = Math.sin(t * 1.3) * 0.25; }
     }
     clockAcc += dt; if (clockAcc > 20 && clockT) { clockAcc = 0; drawClock(); }

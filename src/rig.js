@@ -311,7 +311,14 @@ export function animateRig(r, s, dt) {
   r.armL.rotation.set(P.aLx, 0, P.aLz); r.armR.rotation.set(P.aRx, 0, P.aRz); r.foreL.rotation.x = P.fL; r.foreR.rotation.x = P.fR;
   r.legL.rotation.x = -P.lLx; r.legR.rotation.x = -P.lRx; r.shinL.rotation.x = P.sL; r.shinR.rotation.x = P.sR;
   r.root.rotation.x = P.rootX; r.root.rotation.y += P.twist; r.root.position.y += P.lift * (r.root.scale.x || 1); r.neck.rotation.z = P.roll; r.shadow.visible = !s.down;
+  // foot grounding: whatever the gait does, the lowest sole never dips below the floor - the pelvis rides up instead
+  if (r.ankL && !(s.air || s.swing || s.flip || s.dive || s.fly || s.chute || s.climb || s.wall || s.mantle || s.sit || s.down || s.dying || s.slide)) {
+    r.root.updateMatrixWorld(true); const sc = r.root.scale.y || 1; let mn = 1e9;
+    for (const a of [r.ankL, r.ankR]) for (const z of [-0.08, 0.18]) { _fp.set(0, -0.07, z).applyMatrix4(a.matrixWorld); mn = Math.min(mn, _fp.y); }
+    const lift = (r.root.matrixWorld.elements[13] + 0.004 * sc) - mn; if (lift > 0) { r.body.position.y += lift / sc; r.root.updateMatrixWorld(true); }
+  }
 }
+const _fp = new THREE.Vector3();
 
 export function makeHeli() {
   const root = new THREE.Group(), m = new THREE.MeshPhysicalMaterial({ color: 0x151a22, roughness: 0.35, metalness: 0.6, clearcoat: 1 }), stripe = new THREE.MeshStandardMaterial({ color: 0xe8c020, roughness: 0.4 });
