@@ -1,6 +1,7 @@
 // Aircraft models and flight characteristics: a light propeller plane, a business jet (air.js), two fighter jets
 // (a twin-tail air-superiority fighter and a black stealth fighter) and a military gunship helicopter.
 import * as THREE from 'three';
+import { airframe } from './airframe.js';
 import { makeHeli } from './rig.js';
 
 // fixed-wing handling: thrust (m/s²), drag, stall speed, pitch/roll/turn rates, afterburner multiplier, hit points,
@@ -41,13 +42,8 @@ function navLights(body, span, y, z) { const m = mats(); for (const [s, mat] of 
 export function makeFighter(scheme = 0) {
   const m = mats(), root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const skin = scheme === 1 ? m.greyD : m.grey;
-  const pts = [[0.01, -7.2], [0.55, -7.0], [0.85, -5.6], [0.95, -2], [0.95, 2.5], [0.75, 4.6], [0.42, 6.6], [0.08, 8.4], [0.01, 8.6]].map(([r, z]) => new THREE.Vector2(r, z));
-  const f = new THREE.Mesh(new THREE.LatheGeometry(pts, 20).rotateX(Math.PI / 2), skin); f.scale.set(1.25, 0.8, 1); f.castShadow = true; body.add(f);
+  body.add(airframe('fighter', scheme === 1 ? 0x5c646c : 0x7e8790, 0x3a4048));
   // chines and intakes either side of the cockpit
-  for (const s of [-1, 1]) { const it = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 5.5), skin); it.position.set(s * 1.25, -0.2, 0.2); it.castShadow = true; body.add(it); const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.85, 0.1), m.metal); mouth.position.set(s * 1.25, -0.2, 2.98); body.add(mouth); }
-  const w = new THREE.Mesh(wing([[0, 3.2], [6.4, -2.2], [6.4, -3.6], [0, -3.8]], 0.18), skin); const w2 = w.clone(); w2.scale.x = -1; for (const q of [w, w2]) { q.position.set(0, -0.1, -0.6); q.castShadow = true; body.add(q); }
-  const st = new THREE.Mesh(wing([[0, -4.6], [2.9, -6.4], [2.9, -7.3], [0, -7.0]], 0.12), skin); const st2 = st.clone(); st2.scale.x = -1; for (const q of [st, st2]) { q.position.y = -0.1; body.add(q); }
-  for (const s of [-1, 1]) { const fs = new THREE.Shape(); fs.moveTo(0, 0); fs.lineTo(2.2, 0); fs.lineTo(3.4, 3.0); fs.lineTo(2.4, 3.0); fs.closePath(); const fg = flat(fs, 0.12); fg.rotateY(-Math.PI / 2); const fin = new THREE.Mesh(fg, skin); fin.position.set(s * 1.0, 0.45, -6.8); fin.rotation.z = -s * 0.32; fin.castShadow = true; body.add(fin); }
   const can = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.55, 0.62, 2.1), m.canopy); can.position.set(0, 0.55, 4.0); body.add(can);
   for (const s of [-1, 1]) { const n = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.5, 1.2, 16, 1, true).rotateX(Math.PI / 2), m.metal); n.position.set(s * 0.6, -0.05, -7.4); body.add(n); }
   // missiles under the wings
@@ -74,14 +70,8 @@ export function makeStealth() {
 export function makeProp(col = 0xc02020) {
   const m = mats(), root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const stripe = new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.4, metalness: 0.2, clearcoat: 1 });
-  const pts = [[0.01, -5.2], [0.22, -5.0], [0.45, -2.6], [0.7, -0.6], [0.72, 1.2], [0.6, 2.1], [0.5, 2.5], [0.01, 2.6]].map(([r, z]) => new THREE.Vector2(r, z));
-  const f = new THREE.Mesh(new THREE.LatheGeometry(pts, 16).rotateX(Math.PI / 2), m.white); f.scale.set(1, 1.25, 1); f.castShadow = true; body.add(f);
-  const band = new THREE.Mesh(new THREE.LatheGeometry(pts, 16).rotateX(Math.PI / 2), stripe); band.scale.set(1.02, 0.3, 1.01); band.position.y = -0.15; body.add(band);
-  const w = new THREE.Mesh(new THREE.BoxGeometry(11, 0.16, 1.6), m.white); w.position.set(0, 0.95, 0.3); w.castShadow = true; body.add(w);
-  for (const s of [-1, 1]) { const tip = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.17, 1.62), stripe); tip.position.set(s * 5.1, 0.95, 0.3); body.add(tip); const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), m.metal); strut.position.set(s * 1.6, 0.25, 0.3); strut.rotation.z = s * 1.0; body.add(strut); }
-  const win = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.55, 1.6), m.glassD); win.position.set(0, 0.6, 0.9); body.add(win);
-  const hs = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.1, 0.9), m.white); hs.position.set(0, 0.2, -4.6); body.add(hs);
-  const fs = new THREE.Shape(); fs.moveTo(0, 0); fs.lineTo(1.4, 0); fs.lineTo(1.9, 1.5); fs.lineTo(1.2, 1.5); fs.closePath(); const fg = flat(fs, 0.08); fg.rotateY(-Math.PI / 2); const fin = new THREE.Mesh(fg, stripe); fin.position.set(0.04, 0.3, -5.1); body.add(fin);
+  body.add(airframe('prop', 0xf2f2ee, col));
+  for (const s of [-1, 1]) { const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), m.metal); strut.position.set(s * 1.6, 0.25, 0.3); strut.rotation.z = s * 1.0; body.add(strut); }
   const spin = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 12).rotateX(Math.PI / 2), m.metal); spin.position.z = 2.85; body.add(spin);
   const prop = new THREE.Group(); prop.position.z = 2.75; body.add(prop); for (let i = 0; i < 2; i++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.9, 0.05), m.metal); bl.rotation.z = i * Math.PI; bl.position.y = 0; prop.add(bl); }
   const disc = new THREE.Mesh(new THREE.CircleGeometry(1.0, 24), new THREE.MeshBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.0, depthWrite: false })); prop.add(disc);
@@ -115,15 +105,8 @@ export function makeSAM() {
 export function makeAirliner(tail = 0x1a4a9a) {
   const m = mats(), root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const paint = new THREE.MeshPhysicalMaterial({ color: tail, roughness: 0.35, metalness: 0.2, clearcoat: 1 });
-  const pts = [[0.01, -19], [0.9, -18.2], [2.0, -14], [2.3, -9], [2.3, 10], [2.1, 14], [1.4, 17.2], [0.5, 18.6], [0.01, 19]].map(([r, z]) => new THREE.Vector2(r, z));
-  const f = new THREE.Mesh(new THREE.LatheGeometry(pts, 24).rotateX(Math.PI / 2), m.white); f.castShadow = true; body.add(f);
-  const belly = new THREE.Mesh(new THREE.LatheGeometry(pts, 24).rotateX(Math.PI / 2), paint); belly.scale.set(1.01, 0.35, 1.0); belly.position.y = -0.95; body.add(belly);
-  for (let i = 0; i < 26; i++) for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.4), m.glassD); w.position.set(s * 2.31, 0.6, 12 - i * 0.95); w.rotation.y = s * Math.PI / 2; body.add(w); }
-  const ck = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 0.6), m.glassD); ck.position.set(0, 1.1, 17.1); ck.rotation.x = -0.6; body.add(ck);
-  const w = new THREE.Mesh(wing([[0, 5], [17, -4], [17, -6], [0, -2.6]], 0.45), m.white); const w2 = w.clone(); w2.scale.x = -1; for (const q of [w, w2]) { q.position.set(0, -1.2, 0); q.castShadow = true; body.add(q); }
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.05, 4.2, 18).rotateX(Math.PI / 2), m.grey); e.position.set(s * 6, -2.4, 2.2); e.castShadow = true; body.add(e); const fan = new THREE.Mesh(new THREE.CircleGeometry(1.1, 18), m.metal); fan.position.set(s * 6, -2.4, 4.31); body.add(fan); }
-  const hs = new THREE.Mesh(wing([[0, -13.5], [6.5, -18], [6.5, -19.2], [0, -18.6]], 0.25), m.white); const hs2 = hs.clone(); hs2.scale.x = -1; for (const q of [hs, hs2]) { q.position.y = 0.6; body.add(q); }
-  const fs = new THREE.Shape(); fs.moveTo(0, 0); fs.lineTo(5.2, 0); fs.lineTo(7.4, 7); fs.lineTo(4.6, 7); fs.closePath(); const fg = flat(fs, 0.3); fg.rotateY(-Math.PI / 2); const fin = new THREE.Mesh(fg, paint); fin.position.set(0.15, 1.6, -18.8); fin.castShadow = true; body.add(fin);
+  body.add(airframe('airliner', 0xf4f4f0, tail));
+  for (const s of [-1, 1]) { const fan = new THREE.Mesh(new THREE.CircleGeometry(1.1, 18), m.metal); fan.position.set(s * 6, -2.4, 3.75); body.add(fan); }
   gear(body, [[0, 14], [-3, -1], [3, -1]], 3.4, 0.6);
   navLights(body, 17, -1.2, -5);
   root.userData = { kind: 'airliner' }; return root;

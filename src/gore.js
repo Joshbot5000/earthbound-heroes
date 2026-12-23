@@ -44,6 +44,9 @@ export class Gore {
     const m = new THREE.Mesh(plane, mat); m.position.copy(pos).addScaledVector(normal, 0.012); m.quaternion.setFromUnitVectors(UP, normal); m.rotateZ(rotZ); m.scale.setScalar(pool ? 0.05 : size); m.renderOrder = 2;
     G.scene.add(m); const d = { m, t: 0, size, pool }; this.decals.push(d); return d;
   }
+  // one of each material, for shader warm-up before play starts
+  warm(g) { const d = new THREE.Mesh(plane, new THREE.MeshStandardMaterial({ map: TEX.splat[0], transparent: true, depthWrite: false, roughness: 0.7, metalness: 0, emissive: 0x1a0000, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, envMapIntensity: 0.03 }));
+    g.add(d, new THREE.Mesh(woundGeo, woundMat)); }
   // a round hits someone: p = hit point, dir = travel direction (unit), head = headshot, kill = it killed them
   wound(n, p, dir, head, kill) {
     const rel = (p.y - n.pos.y) / (n.rig.root.scale.x || 1), fx = Math.sin(n.yaw), fz = Math.cos(n.yaw), rx = Math.cos(n.yaw), rz = -Math.sin(n.yaw);

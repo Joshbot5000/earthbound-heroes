@@ -213,6 +213,9 @@ function obb(r) {
   return { cx, cz, ux, uz, ha, hb, area: best.area };
 }
 
+// traditional masonry styles get mouldings; [floor height, ground floor height] mirror the facade shader's table
+const MASONRY = new Set([0, 1, 5, 9, 11]);
+const SP = { 0: [3.2, 3.5], 1: [3.6, 4.4], 5: [4.6, 5.2], 9: [3.3, 4.6], 11: [3.4, 4.0] };
 export class MeshBuilder {
   constructor() { this.p = []; this.n = []; this.uv = []; this.uv1 = []; this.c = []; this.b = []; this.i = []; }
   v(x, y, z, nx, ny, nz, u, w, e, h, col, B) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(u, w); this.uv1.push(e, h); this.c.push(col.r, col.g, col.b); this.b.push(B[0], B[1], B[2], B[3]); return this.p.length / 3 - 1; }
@@ -252,9 +255,29 @@ export class MeshBuilder {
       }
     });
     // a projecting cornice under the roof line and a plinth at street level break up the hard box silhouette
-    if (o.parapet !== false && H > 5) { const kind = B[3]; B[3] = 4; const r0 = rings[0], sg = AREA(r0) > 0 ? 1 : -1, top = y1 + parapet;
-      this.ledge(r0, sg, top - 0.55, Math.min(0.55, 0.25 + H * 0.01), 0.55, col, B); this.ledge(r0, sg, y0 < g ? g - 0.3 : y0, 0.12, Math.min(1.1, H * 0.15) + (y0 < g ? 0.3 : 0), col, B); B[3] = kind; }
-    if (!roof) { this.flat(rings, y1, roofCol, B); return { roof: 0, y1 }; }
+    if (o.parapet !== false && H > 5) { const kind = B[3]; B[3] = 4; const r0 = rings[0], sg = AREA(r0) > 0 ? 1 : -1, top = y1 + parapet, D = Math.min(0.55, 0.25 + H * 0.01);
+      const mas = MASONRY.has(style);
+      if (mas) {   // a moulded cornice: bed moulding, dentil course, projecting corona, cyma on top
+        this.ledge(r0, sg, top - 0.95, 0.05, 0.12, col, B); this.ledge(r0, sg, top - 0.83, 0.13, 0.13, col, B); this.ledge(r0, sg, top - 0.7, D, 0.26, col, B); this.ledge(r0, sg, top - 0.44, D * 0.7, 0.12, col, B); this.ledge(r0, sg, top - 0.32, D * 0.35, 0.1, col, B);
+      } else this.ledge(r0, sg, top - 0.55, D, 0.55, col, B);
+      this.ledge(r0, sg, y0 < g ? g - 0.3 : y0, 0.12, Math.min(1.1, H * 0.15) + (y0 < g ? 0.3 : 0), col, B);
+      if (mas) {
+        // string courses on the floor lines the facade shader draws, and corner pilasters
+        const S = SP[style] || SP[0], gf = g + S[1]; if (H > S[1] + 2) this.ledge(r0, sg, gf - 0.18, 0.09, 0.3, col, B);
+        if (style === 1 || style === 5 || style === 9) for (let y = gf + S[0] - 0.26; y < top - 1.6; y += S[0] * (style === 9 ? 1 : 2)) this.ledge(r0, sg, y, 0.05, 0.22, col, B);
+        if (H < 40) this.piers(r0, sg, g, top - 0.95, col, B);
+      }
+      B[3] = kind; }
+    if (!roof) { this.flat(rings, y1, roofCol, B);
+      // rooftop plant on flat roofs: a stair bulkhead, AC units, and on older towers a water tank
+      if (o.parapet !== false && H > 11 && rings.length === 1) { const ob2 = obb(outer); if (ob2 && Math.abs(a0) / ob2.area > 0.8 && ob2.ha > 3 && ob2.hb > 3) {
+        const kind = B[3]; B[3] = 4; let s2 = seed * 997; const rnd = () => (s2 = (s2 * 16807 + 11) % 2147483647) / 2147483647, dark = roofCol.clone().multiplyScalar(0.8);
+        const at = (fa, fb, a, b, h, c) => this.box(ob2.cx + ob2.ux * fa * ob2.ha - ob2.uz * fb * ob2.hb, ob2.cz + ob2.uz * fa * ob2.ha + ob2.ux * fb * ob2.hb, ob2.ux, ob2.uz, a, b, y1, h, c, B);
+        at(rnd() - 0.5, rnd() * 0.6 - 0.3, 1.4, 1.6, 2.6, col);
+        for (let k = 0, n = 1 + (rnd() * 3 | 0); k < n; k++) at(rnd() * 1.2 - 0.6, rnd() * 1.2 - 0.6, 0.7, 0.5, 0.9, dark);
+        if (rnd() < 0.35 && H > 20) { const fa = rnd() - 0.5, fb = rnd() - 0.5; at(fa, fb, 1.1, 1.1, 1.6, dark); at(fa, fb, 1.3, 1.3, 2.2, roofCol.clone().multiplyScalar(0.55)).y = 0; }
+        B[3] = kind; } }
+      return { roof: 0, y1 }; }
     B[3] = 3; const { cx, cz, ux, uz, ha, hb } = ob, ov = 0.35, A2 = ha + ov, Bh = hb + ov, P = (a, b, y) => [cx + ux * a - uz * b, y, cz + uz * a + ux * b];
     const rh = Math.min(hb * (roof === 5 ? 1.1 : 0.85), roof === 4 ? hb : 8), top = y1 + rh;
         if (roof === 1) {        // gabled
@@ -278,6 +301,28 @@ export class MeshBuilder {
       }
     }
     return { roof, ob, rh, y1 };
+  }
+  // an oriented box sitting on y, half-sizes a (along u) and b
+  box(cx, cz, ux, uz, a, b, y, h, col, B) {
+    const P = (i, j, yy) => [cx + ux * a * i - uz * b * j, yy, cz + uz * a * i + ux * b * j];
+    const c = [P(-1, -1, y), P(1, -1, y), P(1, 1, y), P(-1, 1, y)], t = c.map(p => [p[0], y + h, p[2]]);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, mx = (c[i][0] + c[j][0]) / 2 - cx, mz = (c[i][2] + c[j][2]) / 2 - cz; this.poly([c[i], c[j], t[j], t[i]], col, B, [mx, mz]); }
+    this.poly(t, col, B); return {};
+  }
+  // flat pilasters either side of every real corner of the outer wall
+  piers(r, sg, y0, y1, col, B) {
+    const n = r.length / 2, w = 0.55, d = 0.07;
+    for (let i = 0; i < n; i++) {
+      const h = (i + n - 1) % n, j = (i + 1) % n, px = r[i * 2], pz = r[i * 2 + 1];
+      const e1x = r[h * 2] - px, e1z = r[h * 2 + 1] - pz, e2x = r[j * 2] - px, e2z = r[j * 2 + 1] - pz, l1 = Math.hypot(e1x, e1z), l2 = Math.hypot(e2x, e2z);
+      if (l1 < 3 || l2 < 3 || (e1x * e2x + e1z * e2z) / (l1 * l2) < -0.7) continue;
+      for (const [ex, ez, L] of [[e1x, e1z, l1], [e2x, e2z, l2]]) {
+        const ux = ex / L, uz = ez / L, nx = ez === e2z && ex === e2x ? sg * uz : -sg * uz, nz = ez === e2z && ex === e2x ? -sg * ux : sg * ux;
+        const a = [px, pz], b = [px + ux * w, pz + uz * w], ao = [a[0] + nx * d, a[1] + nz * d], bo = [b[0] + nx * d, b[1] + nz * d];
+        this.poly([[ao[0], y0, ao[1]], [bo[0], y0, bo[1]], [bo[0], y1, bo[1]], [ao[0], y1, ao[1]]], col, B, [nx, nz]);
+        this.poly([[b[0], y0, b[1]], [bo[0], y0, bo[1]], [bo[0], y1, bo[1]], [b[0], y1, b[1]]], col, B, [ux, uz]);
+      }
+    }
   }
   // arbitrary planar polygon (convex), normal from winding; wall polygons get facade uvs
   poly(pts, col, B, hint) {

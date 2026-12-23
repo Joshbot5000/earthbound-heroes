@@ -35,6 +35,8 @@ import { installHud } from './hudfx.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { FXAAPass } from 'three/examples/jsm/postprocessing/FXAAPass.js';
 import { N8AOPass } from 'n8ao';
+import { shellTasks, makeVehicle } from './vehicles.js';
+import { airframeGeo, airframe } from './airframe.js';
 
 const $ = id => document.getElementById(id), qs = new URLSearchParams(location.search);
 const PRESETS = {
@@ -56,7 +58,7 @@ async function boot() {
   await Geo.load();
   const canvas = $('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.bloom, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  let scale = 1, pendingResize = false; const baseDpr = Math.min(devicePixelRatio || 1, q.dpr); renderer.setPixelRatio(baseDpr);
+  let scale = qs.get('fixed') ? 1 : Math.min(1, Math.max(0.55, +(localStorage.getItem('eh.scale') || 1))), pendingResize = false; const baseDpr = Math.min(devicePixelRatio || 1, q.dpr); renderer.setPixelRatio(baseDpr * scale);   // resume at the resolution that ran smoothly last time
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); G.ctxLost = true; }, false);
   canvas.addEventListener('webglcontextrestored', () => { location.reload(); }, false);
   const scene = G.scene = new THREE.Scene(), camera = G.camera = new THREE.PerspectiveCamera(62, 1, 0.25, 60000);
@@ -154,17 +156,28 @@ async function boot() {
   const lat = +(qs.get('lat') ?? save.lat ?? 51.50085), lon = +(qs.get('lon') ?? save.lon ?? -0.12240);
   await place(lat, lon); if (!qs.get('lat') && save.lat === undefined) G.player.camYaw = Math.PI / 2 + 0.25;
   G.setHero(+(qs.get('hero') ?? save.hero ?? 0)); resize();
-  const start = () => { G.audio.start(); G.ents.gangT = 25; setState('play'); const h = G.player.hero; G.ui.toast(`${h.name} · ${h.title}`, `${h.traverse}: ${h.tip}`); };
+  // smooth start: car and aircraft sculptures are meshed while the title screen idles; whatever is left, plus a
+  // compile of every shader the first minutes of play will need, happens at the moment you press Go - not mid-game
+  const warmQ = [...shellTasks(), ...['fighter', 'jet', 'prop', 'airliner'].map(k => () => airframeGeo(k))];
+  G.warmStep = () => { if (warmQ.length) warmQ.shift()(); };
+  const warmUp = () => {
+    while (warmQ.length) warmQ.shift()();
+    try { const g = new THREE.Group(); g.position.copy(camera.position); camera.getWorldDirection(_wv); g.position.addScaledVector(_wv, 12);
+      g.add(makeVehicle('sedan', 0x808080, false, 'uk').root, makeVehicle('sedan', 0x808080, 'uk', 'uk').root, airframe('jet', 0xffffff, 0x2040a0)); G.gore.warm(g); scene.add(g);
+      renderer.compile(scene, camera); scene.remove(g); } catch (e) { console.warn(e); }
+  };
+  const _wv = new THREE.Vector3();
+  const start = () => { warmUp(); G.audio.start(); G.ents.gangT = 25; setState('play'); const h = G.player.hero; G.ui.toast(`${h.name} · ${h.title}`, `${h.traverse}: ${h.tip}`); };
   $('s-go').onclick = start; $('s-map').onclick = () => { G.audio.start(); G.openMap(); };
   $('s-here').onclick = () => { G.audio.start(); if (!navigator.geolocation) return G.ui.toast('Location is not available'); $('s-here').textContent = 'Locating…';
     navigator.geolocation.getCurrentPosition(g => { setState('play'); G.travel(g.coords.latitude, g.coords.longitude); }, () => { $('s-here').textContent = 'Location blocked'; }, { timeout: 10000, maximumAge: 600000 }); };
   setState('title'); if (qs.get('autostart')) start();
   $('loading').style.opacity = 0; setTimeout(() => $('loading').style.display = 'none', 500);
 
-  let last = performance.now(), acc = 0, frames = 0, dynT = 0, lowN = 0, highN = 0;
+  let last = performance.now(), acc = 0, frames = 0, dynT = 0, lowN = 0, highN = 0, playT = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    now = performance.now(); const raw = Math.max(0, (now - last) / 1000); last = now; const r0 = Math.min(0.05, raw); G.sdt = G.sdt === undefined ? r0 : G.sdt + (r0 - G.sdt) * (r0 > G.sdt * 2.5 ? 0.25 : 0.5); G.rawDt = G.sdt; const dt = G.rawDt * (G.timeScale || 1);
+    now = performance.now(); const raw = Math.max(0, (now - last) / 1000); last = now; const r0 = Math.min(0.066, raw); G.sdt = G.sdt === undefined ? r0 : G.sdt + (r0 - G.sdt) * (r0 > G.sdt * 2.5 ? 0.25 : 0.5); G.rawDt = G.sdt; const dt = G.rawDt * (G.timeScale || 1);
     if (pendingResize) { pendingResize = false; resize(); }
     if (G.state === 'map') { G.ui.map.render(renderer); return; }
     G.realTime = (G.realTime || 0) + raw;
@@ -173,7 +186,7 @@ async function boot() {
     if (G.progress) G.progress.update(Math.min(raw, 0.25)); if (G.ui.floatsFrame) G.ui.floatsFrame(G.sdt);
     if (G.hitStop && G.state === 'play') { if (composer) composer.render(); else renderer.render(scene, camera); return; }
     G.time += dt; const I = G.input; G.ui.poll();
-    if (G.state === 'title') { I.mx = I.my = 0; I.lookX = dt * 0.12; I.lookY = (0.12 - G.player.camPitch) * dt; for (const k in I.hit) I.hit[k] = false; }
+    if (G.state === 'title') { G.warmStep(); I.mx = I.my = 0; I.lookX = dt * 0.12; I.lookY = (0.12 - G.player.camPitch) * dt; for (const k in I.hit) I.hit[k] = false; }
     G.player.update(dt); G.weapons.update(dt); G.powers.update(dt); G.ents.update(dt); G.bases.update(dt); G.nav.update(dt); G.air.update(dt); G.events.update(dt); G.fauna.update(dt); G.throwables.update(dt); G.shop.update(dt); if (G.state === 'play') G.missions.update(dt); G.wanted.update(dt); G.props.update(dt); Landmarks.update(dt);
     G.world.update(G.player.pos.x, G.player.pos.z, mobile ? 4 : 5); G.sky.cityGlow = City.inside(G.player.pos.x, G.player.pos.z) ? 1 : Geo.urban(G.player.pos.x, G.player.pos.z); G.sky.update(dt, camera); G.world.setLighting(G.sky.night, G.powers.blackoutT > 0); setVehicleLights(G.sky.night);
     G.fx.update(dt); G.vfx.update(dt); G.gore.update(dt); G.audio.frame(dt); if (G.state === 'play') { G.ui.frame(dt); G.ui.missionFrame(); }
@@ -188,11 +201,12 @@ async function boot() {
     // dynamic resolution, with hysteresis: drop quickly when the frame rate is clearly low, climb back only when it
     // has been comfortably high for a while, and never more than once every few seconds. The resize itself is applied
     // at the START of the next frame, before anything is drawn - resizing after drawing blanks the canvas (black flash)
-    if (acc > 1.5) { const fps = frames / acc; acc = 0; frames = 0; G.fps = fps; dynT += 1.5;
-      lowN = fps < 38 ? lowN + 1 : 0; highN = fps > 57 ? highN + 1 : 0;
+    const win = playT < 12 ? 0.6 : 1.5; if (G.state === 'play') playT += raw;
+    if (acc > win) { const fps = frames / acc; dynT += acc; acc = 0; frames = 0; G.fps = fps;
+      lowN = fps < 38 ? lowN + (playT < 12 && fps < 30 ? 2 : 1) : 0; highN = fps > 57 ? highN + 1 : 0;
       let ns = scale; if (lowN >= 2) ns = scale * 0.85; else if (highN >= 4) ns = scale * 1.08;
       ns = Math.round(clamp(ns, 0.55, 1) * 20) / 20;
-      if (ns !== scale && dynT > 6 && !qs.get('fixed')) { scale = ns; dynT = 0; lowN = highN = 0; pendingResize = true; } }
+      if (ns !== scale && dynT > (playT < 12 ? 1.2 : 6) && !qs.get('fixed')) { scale = ns; dynT = 0; lowN = highN = 0; pendingResize = true; try { localStorage.setItem('eh.scale', scale); } catch (e) { } } }
   }
   requestAnimationFrame(frame);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });

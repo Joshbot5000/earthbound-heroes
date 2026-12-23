@@ -8,87 +8,39 @@
 import * as THREE from 'three';
 
 // ---------- distance-field kit ----------
-const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
-const smax = (a, b, k) => -smin(-a, -b, k);
-function ell(px, py, pz, c, r) {   // ellipsoid (approximate distance)
-  const x = (px - c[0]) / r[0], y = (py - c[1]) / r[1], z = (pz - c[2]) / r[2], k0 = Math.hypot(x, y, z), k1 = Math.hypot(x / r[0], y / r[1], z / r[2]);
-  return k1 < 1e-9 ? -Math.min(...r) : k0 * (k0 - 1) / k1;
-}
-function cone(px, py, pz, a, b, r1, r2) {   // round cone between a and b (Inigo Quilez)
-  const bax = b[0] - a[0], bay = b[1] - a[1], baz = b[2] - a[2], l2 = bax * bax + bay * bay + baz * baz, rr = r1 - r2, a2 = l2 - rr * rr, il2 = 1 / l2;
-  const pax = px - a[0], pay = py - a[1], paz = pz - a[2], y = pax * bax + pay * bay + paz * baz, z = y - l2;
-  const qx = pax * l2 - bax * y, qy = pay * l2 - bay * y, qz = paz * l2 - baz * y, x2 = qx * qx + qy * qy + qz * qz, y2 = y * y * l2, z2 = z * z * l2, k = Math.sign(rr) * rr * rr * x2;
-  if (Math.sign(z) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - r2;
-  if (Math.sign(y) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
-  return (Math.sqrt(x2 * a2 * il2) + y * rr) * il2 - r1;
-}
-const L = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const off = (p, x, y, z) => [p[0] + x, p[1] + y, p[2] + z];
-
-// ---------- surface nets ----------
-// samples f on a grid over [lo, hi] with cell size h; returns positions, normals (from the field gradient) and indices
-function mesh(f, lo, hi, h) {
-  const nx = Math.ceil((hi[0] - lo[0]) / h) + 1, ny = Math.ceil((hi[1] - lo[1]) / h) + 1, nz = Math.ceil((hi[2] - lo[2]) / h) + 1;
-  const F = new Float32Array(nx * ny * nz), id = (i, j, k) => (k * ny + j) * nx + i;
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) F[id(i, j, k)] = f(lo[0] + i * h, lo[1] + j * h, lo[2] + k * h);
-  const V = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1), cid = (i, j, k) => (k * (ny - 1) + j) * (nx - 1) + i, pos = [];
-  const E = [[0, 0, 0, 1, 0, 0], [0, 1, 0, 1, 1, 0], [0, 0, 1, 1, 0, 1], [0, 1, 1, 1, 1, 1], [0, 0, 0, 0, 1, 0], [1, 0, 0, 1, 1, 0], [0, 0, 1, 0, 1, 1], [1, 0, 1, 1, 1, 1], [0, 0, 0, 0, 0, 1], [1, 0, 0, 1, 0, 1], [0, 1, 0, 0, 1, 1], [1, 1, 0, 1, 1, 1]];
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    let sx = 0, sy = 0, sz = 0, n = 0;
-    for (const e of E) { const a = F[id(i + e[0], j + e[1], k + e[2])], b = F[id(i + e[3], j + e[4], k + e[5])]; if ((a < 0) === (b < 0)) continue;
-      const t = a / (a - b); sx += e[0] + (e[3] - e[0]) * t; sy += e[1] + (e[4] - e[1]) * t; sz += e[2] + (e[5] - e[2]) * t; n++; }
-    if (!n) continue; V[cid(i, j, k)] = pos.length / 3; pos.push(lo[0] + (i + sx / n) * h, lo[1] + (j + sy / n) * h, lo[2] + (k + sz / n) * h);
-  }
-  const idx = [], quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (flip) idx.push(a, c, b, a, d, c); else idx.push(a, b, c, a, c, d); };
-  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = F[id(i, j, k)] < 0, b = F[id(i + 1, j, k)] < 0; if (a !== b) quad(V[cid(i, j - 1, k - 1)], V[cid(i, j, k - 1)], V[cid(i, j, k)], V[cid(i, j - 1, k)], b); }
-  for (let k = 1; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const a = F[id(i, j, k)] < 0, b = F[id(i, j + 1, k)] < 0; if (a !== b) quad(V[cid(i - 1, j, k - 1)], V[cid(i - 1, j, k)], V[cid(i, j, k)], V[cid(i, j, k - 1)], b); }
-  for (let k = 0; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const a = F[id(i, j, k)] < 0, b = F[id(i, j, k + 1)] < 0; if (a !== b) quad(V[cid(i - 1, j - 1, k)], V[cid(i, j - 1, k)], V[cid(i, j, k)], V[cid(i - 1, j, k)], b); }
-  // pull each vertex onto the true surface and take its normal from the gradient: smooth shading without facets
-  const nrm = new Float32Array(pos.length), e = h * 0.25;
-  for (let v = 0; v < pos.length; v += 3) { let x = pos[v], y = pos[v + 1], z = pos[v + 2], gx = 0, gy = 0, gz = 0;
-    for (let it = 0; it < 3; it++) { const d = f(x, y, z); gx = f(x + e, y, z) - f(x - e, y, z); gy = f(x, y + e, z) - f(x, y - e, z); gz = f(x, y, z + e) - f(x, y, z - e); const gl = Math.hypot(gx, gy, gz) || 1; gx /= gl; gy /= gl; gz /= gl; if (it < 2) { const s = Math.max(-h * 0.5, Math.min(h * 0.5, d)); x -= gx * s; y -= gy * s; z -= gz * s; } }
-    pos[v] = x; pos[v + 1] = y; pos[v + 2] = z; nrm[v] = gx; nrm[v + 1] = gy; nrm[v + 2] = gz; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
-}
-
-// ---------- the body ----------
-// J: joint positions in the rig's bind pose (root space). fem: 0 or 1 blends the build.
+import { smin, smax, ell, cone, L, off, mesh } from './sdf.js';
 function bodyField(J, fem, trunkOnly) {
-  const m = 1 - fem, S = J.sc;   // S: shoulder width scale
+  // proportions from adult anthropometric norms (circumferences, male / female): chest 100 / 92 cm, waist 85 / 74,
+  // hips 98 / 102, neck 38 / 32, upper arm 29 / 26, forearm 26 / 23, wrist 17 / 15, thigh 55 / 56, calf 37 / 35, ankle 22 / 21
+  const m = 1 - fem, S = J.sc;
   return (x, y, z) => {
-    // torso
-    let d = ell(x, y, z, [0, 1.36, 0.0], [0.148 * S - 0.01 * fem, 0.2, 0.104]);                                  // ribcage
-    d = smin(d, ell(x, y, z, [0, 1.15, 0.012], [0.128 - 0.012 * fem, 0.16, 0.092]), 0.07);                     // abdomen, waist nipping in
-    d = smin(d, ell(x, y, z, [0, 0.95, -0.004], [0.152 + 0.018 * fem, 0.12, 0.108]), 0.07);                    // pelvis
+    let d = ell(x, y, z, [0, 1.35, -0.005], [0.152 * S, 0.21, 0.105 - 0.005 * fem]);                                  // ribcage
+    d = smin(d, ell(x, y, z, [0, 1.13, 0.006], [0.128 - 0.018 * fem, 0.15, 0.092 - 0.006 * fem]), 0.06);             // waist
+    d = smin(d, ell(x, y, z, [0, 0.95, -0.006], [0.158 + 0.022 * fem, 0.115, 0.1 + 0.006 * fem]), 0.06);              // pelvis
     for (const s of [-1, 1]) {
-      d = smin(d, ell(x, y, z, [s * 0.064, 0.885, -0.05], [0.074 + 0.01 * fem, 0.08, 0.066 + 0.008 * fem]), 0.04);   // glutes
-      d = smin(d, ell(x, y, z, [s * 0.066 * S, 1.405 - 0.02 * fem, 0.062], [0.076, 0.058 + 0.01 * fem, 0.046 + 0.02 * fem]), 0.035);   // pecs / bust
-      d = smin(d, cone(x, y, z, [0, 1.565, -0.025], [s * 0.19 * S, 1.5, -0.015], 0.046 * (0.85 + 0.15 * m), 0.046), 0.05);   // trapezius into the shoulder
-      d = smin(d, ell(x, y, z, [s * 0.215 * S, 1.462, 0.0], [0.062 + 0.012 * m, 0.072, 0.066]), 0.04);           // deltoid cap
-      d = smin(d, cone(x, y, z, [s * 0.03, 1.56, 0.075], [s * 0.16 * S, 1.535, 0.035], 0.008, 0.007), 0.04);         // collarbone
-      d = smin(d, ell(x, y, z, [s * 0.11, 1.18, 0.03], [0.05, 0.12, 0.07]), 0.05);                                    // obliques
+      d = smin(d, ell(x, y, z, [s * 0.068, 0.885, -0.052], [0.068 + 0.008 * fem, 0.075, 0.058 + 0.01 * fem]), 0.03);     // glutes
+      d = smin(d, ell(x, y, z, [s * 0.098 * S, 1.31, -0.035], [0.06 * m + 0.04 * fem, 0.12, 0.055]), 0.04);              // lats
+      d = smin(d, ell(x, y, z, [s * 0.064 * S, 1.39 - 0.03 * fem, 0.052 + 0.008 * fem], [0.066, 0.052 + 0.006 * fem, 0.04 + 0.022 * fem]), 0.03);   // pecs / bust
+      d = smin(d, cone(x, y, z, [0, 1.54, -0.03], [s * 0.17 * S, 1.495, -0.02], 0.034, 0.03), 0.04);                 // trapezius
+      d = smin(d, ell(x, y, z, [s * 0.19 * S, 1.462, 0.0], [0.046 + 0.006 * m, 0.058, 0.05]), 0.035);                // deltoid
     }
-    // a hint of abdominal definition on men, a softer front on women
-    if (m > 0.5 && z > 0.05 && y > 1.05 && y < 1.3) { const ax = Math.abs(x); d -= 0.0024 * (Math.cos((y - 1.05) / 0.065 * Math.PI * 2) * 0.5 + 0.5) * Math.max(0, 1 - ax / 0.07); d += 0.0016 * Math.max(0, 1 - ax / 0.007); }
-    d = smin(d, cone(x, y, z, [0, 1.5, -0.012], [0, 1.78, 0.008], 0.058 - 0.008 * fem, 0.047 - 0.006 * fem), 0.05);   // neck
+    if (m > 0.5 && z > 0.05 && y > 1.06 && y < 1.28) { const ax = Math.abs(x); d -= 0.0018 * (Math.cos((y - 1.06) / 0.065 * Math.PI * 2) * 0.5 + 0.5) * Math.max(0, 1 - ax / 0.06); d += 0.0012 * Math.max(0, 1 - ax / 0.007); }
+    d = smin(d, cone(x, y, z, [0, 1.5, -0.015], [0, 1.78, 0.008], 0.056 - 0.006 * fem, 0.05 - 0.006 * fem), 0.04);   // neck
     if (trunkOnly) return d;
-    // arms and legs, each blended into the trunk but not into each other
     for (const s of [0, 1]) {
-      const A = J.arm[s], E = J.elb[s], W = J.wri[s], H = J.hip[s], K = J.knee[s], N = J.ank[s];
-      let a = cone(x, y, z, A, E, 0.056 + 0.006 * m, 0.043);
-      a = smin(a, ell(x, y, z, off(L(A, E, 0.45), 0, 0, 0.022), [0.04 + 0.008 * m, 0.075, 0.036 + 0.008 * m]), 0.03);   // biceps
-      a = smin(a, ell(x, y, z, off(L(A, E, 0.38), 0, 0, -0.024), [0.042, 0.085, 0.036]), 0.03);                         // triceps
-      let f = cone(x, y, z, E, W, 0.044, 0.03);
-      f = smin(f, ell(x, y, z, off(L(E, W, 0.25), 0, 0, 0.006), [0.046 + 0.004 * m, 0.08, 0.04]), 0.03);                 // forearm
-      a = smin(a, f, 0.025);
-      let l = cone(x, y, z, H, K, 0.086 + 0.008 * fem, 0.054);
-      l = smin(l, ell(x, y, z, off(L(H, K, 0.42), 0, 0, 0.03), [0.066, 0.15, 0.056]), 0.05);                            // quads
-      l = smin(l, ell(x, y, z, off(L(H, K, 0.3), (s ? -1 : 1) * 0.0, 0, -0.03), [0.07, 0.15, 0.055]), 0.05);           // hamstrings
-      let n = cone(x, y, z, K, N, 0.052, 0.034);
-      n = smin(n, ell(x, y, z, off(L(K, N, 0.3), 0, 0, -0.024), [0.046, 0.1, 0.046]), 0.04);                              // calf
-      n = smin(n, ell(x, y, z, off(K, 0, 0.01, 0.038), [0.034, 0.032, 0.022]), 0.02);                                      // kneecap
-      l = smin(l, n, 0.03);
-      d = smin(d, a, 0.035); d = smin(d, l, 0.045);
+      const A = J.arm[s], E = J.elb[s], W = J.wri[s], H = J.hip[s], K = J.knee[s], N = J.ank[s], af = 1 - 0.1 * fem;
+      let a = cone(x, y, z, A, E, 0.043 * af, 0.034 * af);
+      a = smin(a, ell(x, y, z, off(L(A, E, 0.45), 0, 0, 0.008), [0.03 * af, 0.06, 0.03 * af]), 0.02);                 // biceps
+      let f = cone(x, y, z, E, W, 0.035 * af, 0.025 * af);
+      f = smin(f, ell(x, y, z, off(L(E, W, 0.22), 0, 0, 0.004), [0.036 * af, 0.065, 0.031 * af]), 0.02);              // forearm
+      a = smin(a, f, 0.02);
+      let l = cone(x, y, z, H, K, 0.082 + 0.006 * fem, 0.05);
+      l = smin(l, ell(x, y, z, off(L(H, K, 0.42), 0, 0, 0.014), [0.056, 0.14, 0.05]), 0.03);                          // quads
+      let n = cone(x, y, z, K, N, 0.049, 0.032);
+      n = smin(n, ell(x, y, z, off(L(K, N, 0.3), 0, 0, -0.016), [0.044 - 0.003 * fem, 0.1, 0.044 - 0.003 * fem]), 0.03);   // calf
+      n = smin(n, ell(x, y, z, off(K, 0, 0.01, 0.034), [0.03, 0.03, 0.02]), 0.015);                                    // kneecap
+      l = smin(l, n, 0.025);
+      d = smin(d, a, 0.03); d = smin(d, l, 0.04);
     }
     return d;
   };
@@ -169,7 +121,7 @@ export function bodyGeometry(fem, bones, lo) {
   const key = (fem ? 'f' : 'm') + (lo ? 'l' : 'h'); if (BODIES[key]) return BODIES[key];
   const w = o => { const v = new THREE.Vector3(); o.getWorldPosition(v); return [v.x, v.y, v.z]; };
   const dn = (o, Lm) => { const v = new THREE.Vector3(0, -Lm, 0); o.localToWorld(v); return [v.x, v.y, v.z]; };
-  const B = bones, J = { sc: fem ? 0.93 : 1, arm: [w(B.armL), w(B.armR)], elb: [w(B.foreL), w(B.foreR)], wri: [dn(B.foreL, 0.255), dn(B.foreR, 0.255)], hip: [w(B.legL), w(B.legR)], knee: [w(B.shinL), w(B.shinR)], ank: [dn(B.shinL, 0.4), dn(B.shinR, 0.4)] };
+  const B = bones, J = { sc: fem ? 0.95 : 1, arm: [w(B.armL), w(B.armR)], elb: [w(B.foreL), w(B.foreR)], wri: [dn(B.foreL, 0.255), dn(B.foreR, 0.255)], hip: [w(B.legL), w(B.legR)], knee: [w(B.shinL), w(B.shinR)], ank: [dn(B.shinL, 0.4), dn(B.shinR, 0.4)] };
   const g = mesh(bodyField(J, fem), [-0.5, 0.03, -0.2], [0.5, 1.8, 0.2], lo ? 0.034 : 0.017);
   const I = B.list.indexOf.bind(B.list), segs = [
     { id: 0, bone: I(B.body), a: [0, 0.82, 0], b: [0, 1.0, 0] }, { id: 1, bone: I(B.chest), a: [0, 1.02, 0], b: [0, 1.56, 0] }, { id: 2, bone: I(B.neck), a: [0, 1.6, 0], b: [0, 1.8, 0] },

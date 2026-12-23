@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { G } from './util.js';
+import { carShell, carPaint, CAR_LIGHTS } from './carbody.js';
 
 // body stations: [z, halfWidth, bottom, top]; cabin: [z, roofY], belt = body top at that z
 const TYPES = {
@@ -51,9 +52,9 @@ const TYPES = {
     body: [[-1.3, 0.6, 0.3, 0.75], [-1.2, 0.66, 0.24, 0.9], [0.2, 0.66, 0.24, 0.88], [0.9, 0.42, 0.26, 0.85], [1.35, 0.25, 0.3, 0.9]], cab: null },
 };
 // city liveries: cream Berlin taxis and yellow double-deckers, white Rome taxis and grey-and-red Rome buses
-TYPES.cab_berlin = { ...TYPES.cab_ny, fixedColor: 0xeee4c4, sign: 0xfff6d0 };
-TYPES.cab_rome = { ...TYPES.cab_ny, fixedColor: 0xf4f4f0, sign: 0xffffff };
-TYPES.cab_paris = { ...TYPES.cab_ny, fixedColor: 0x1a1c20, sign: 0x9adcff };
+TYPES.cab_berlin = { ...TYPES.cab_ny, base: 'cab_ny', fixedColor: 0xeee4c4, sign: 0xfff6d0 };
+TYPES.cab_rome = { ...TYPES.cab_ny, base: 'cab_ny', fixedColor: 0xf4f4f0, sign: 0xffffff };
+TYPES.cab_paris = { ...TYPES.cab_ny, base: 'cab_ny', fixedColor: 0x1a1c20, sign: 0x9adcff };
 TYPES.bus_berlin = { ...TYPES.bus_london, fixedColor: 0xf2c418 };
 TYPES.bus_rome = { ...TYPES.bus_mumbai, fixedColor: 0xc8c8c0, stripe: 0xb81a1a };
 export const VEHICLE_SPECS = TYPES;
@@ -121,17 +122,21 @@ function battenburg(a, b) {
   for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? a : b; x.fillRect(i * 32, j * 32, 32, 32); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-export function setVehicleLights(night) { const m = M(); m.head.emissiveIntensity = 0.2 + night * 5; m.tail.emissiveIntensity = 0.3 + night * 2.5; m.beam.opacity = 0.05 * night; }
+// build every sculpted body ahead of time (one per call) so nothing is meshed mid-game
+export function shellTasks() { return Object.keys(TYPES).filter(k => { const d = TYPES[k]; return !d.bus && !d.truck && !d.rick && !d.tank && !d.base; }).map(k => () => carShell(k, TYPES[k])); }
+export function setVehicleLights(night) { CAR_LIGHTS.uHead.value = 0.2 + night * 5; CAR_LIGHTS.uTail.value = 0.3 + night * 2.5; const m = M(); m.head.emissiveIntensity = 0.2 + night * 5; m.tail.emissiveIntensity = 0.3 + night * 2.5; m.beam.opacity = 0.05 * night; }
 
 export function makeVehicle(type, color, police, regKey) {
   if (type === 'tank') return makeTank();
   const d = TYPES[type] || TYPES.sedan, m = M(), root = new THREE.Group(), tilt = new THREE.Group(); root.add(tilt);
   const paintCol = police ? (police === 'us' ? 0x111214 : 0xf4f4f0) : d.fixedColor ?? color;
-  const dark = new THREE.Color(paintCol).getHSL({}).l < 0.15, paint = new THREE.MeshPhysicalMaterial({ color: paintCol, roughness: dark ? 0.32 : 0.3, metalness: dark ? 0.1 : 0.35, clearcoat: 1, clearcoatRoughness: 0.05 });
-  const bodyGeo = loft(d.body, 24, d.bus ? 0.12 : d.rick ? 0.4 : 0.3); const body = new THREE.Mesh(bodyGeo, paint); body.castShadow = true; body.receiveShadow = true; tilt.add(body);
+  const dark = new THREE.Color(paintCol).getHSL({}).l < 0.15, sculpt = !d.bus && !d.truck && !d.rick;
+  const shell = sculpt ? carShell(d.base || type, d) : null;
+  const paint = sculpt ? carPaint(paintCol, d, shell.P, dark) : new THREE.MeshPhysicalMaterial({ color: paintCol, roughness: dark ? 0.32 : 0.3, metalness: dark ? 0.1 : 0.35, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const bodyGeo = sculpt ? shell.hi.clone() : loft(d.body, 24, d.bus ? 0.12 : d.rick ? 0.4 : 0.3); const body = new THREE.Mesh(bodyGeo, paint); body.castShadow = true; body.receiveShadow = true; tilt.add(body);
   const add = (g, mat, x, y, z, shadow) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); if (shadow) o.castShadow = true; tilt.add(o); return o; };
   const L = d.len / 2, W = d.w / 2;
-  if (d.cab) {
+  if (d.cab && !sculpt) {
     const { g, st } = cabinGeo(d); add(g, m.glass, 0, 0, 0);
     const roofCol = d.roofColor ?? paintCol, roofMat = d.roofColor ? new THREE.MeshPhysicalMaterial({ color: roofCol, roughness: 0.3, metalness: 0.4, clearcoat: 1 }) : paint;
     // painted roof panel and pillars
@@ -169,15 +174,15 @@ export function makeVehicle(type, color, police, regKey) {
   const fz = d.body[d.body.length - 1][0], rz = d.body[0][0], fy = d.body[d.body.length - 2][3] - 0.12;
   const lamp = new THREE.SphereGeometry(1, 12, 8); lamp.scale(d.bus ? 0.16 : 0.18, 0.08, 0.06);
   const lights = [];
-  for (const s of d.rick ? [0] : [-1, 1]) {
+  if (!sculpt) for (const s of d.rick ? [0] : [-1, 1]) {
     lights.push(add(lamp, m.head, s * (W - 0.28), d.rick ? 0.95 : fy, fz + 0.02));
     if (!d.rick) add(lamp, m.tail, s * (W - 0.24), d.bus ? 1.0 : d.body[1][3] - 0.12, rz - 0.01);
   }
   if (!d.bus && !d.rick) {
-    add(new THREE.BoxGeometry(W * 0.9, 0.16, 0.04), m.dark, 0, fy - 0.12, fz + 0.01);
+    if (!sculpt) add(new THREE.BoxGeometry(W * 0.9, 0.16, 0.04), m.dark, 0, fy - 0.12, fz + 0.01);
     const plate = (regKey === 'uk' || regKey === 'india') ? [m.plateW, m.plateY] : [m.plateW, m.plateW];
-    add(new THREE.BoxGeometry(0.52, 0.12, 0.02), plate[0], 0, 0.42, fz + 0.03); add(new THREE.BoxGeometry(0.52, 0.12, 0.02), plate[1], 0, 0.5, rz - 0.03);
-    if (d.cab) { const cz = d.cab[d.cab.length - 1][0] - 0.25; for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.2, 0.12, 0.08), paint, s * (W + 0.08), d.body[3][3] + 0.08, cz); }
+    add(new THREE.BoxGeometry(0.52, 0.12, 0.02), plate[0], 0, sculpt ? d.body[d.body.length - 1][2] + 0.12 : 0.42, fz - (sculpt ? 0.035 : -0.03)); add(new THREE.BoxGeometry(0.52, 0.12, 0.02), plate[1], 0, sculpt ? d.body[0][2] + 0.14 : 0.5, rz + (sculpt ? 0.035 : -0.03));
+    if (d.cab && !sculpt) { const cz = d.cab[d.cab.length - 1][0] - 0.25; for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.2, 0.12, 0.08), paint, s * (W + 0.08), d.body[3][3] + 0.08, cz); }
   }
   if (d.sign) { const sg = add(new THREE.BoxGeometry(0.45, 0.14, 0.18), new THREE.MeshStandardMaterial({ color: d.sign, emissive: d.sign, emissiveIntensity: 0.8 }), 0, 0, 0); const top = d.cab ? d.body[3][3] + d.cab[2][1] + 0.08 : 1.6; sg.position.set(0, top, -0.1); }
   // wheels and arches
@@ -188,7 +193,7 @@ export function makeVehicle(type, color, police, regKey) {
     const w = new THREE.Group(); piv.add(w); const t = new THREE.Mesh(wg.tyre, m.tyre); t.castShadow = true; w.add(t, new THREE.Mesh(wg.rim, m.rim));
     if (s < 0) w.rotation.y = Math.PI;
     wheels.push(w); if (z > 0) steer.push(piv);
-    if (!d.rick && !d.bus) { const arch = new THREE.TorusGeometry(d.wheel + 0.08, 0.05, 6, 16, Math.PI); add(arch, m.dark, s * (W - 0.02), d.wheel, z).rotation.y = Math.PI / 2; }
+    if (!d.rick && !d.bus && !sculpt) { const arch = new THREE.TorusGeometry(d.wheel + 0.08, 0.05, 6, 16, Math.PI); add(arch, m.dark, s * (W - 0.02), d.wheel, z).rotation.y = Math.PI / 2; }
   }
   // police markings and light bar
   let bar = null;
@@ -204,7 +209,10 @@ export function makeVehicle(type, color, police, regKey) {
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(d.w * 1.5, d.len * 1.25), m.shadow); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.04; sh.renderOrder = -1; root.add(sh);
   // headlight beams for night driving
   const beam = new THREE.Mesh(new THREE.ConeGeometry(3.2, 16, 14, 1, true).translate(0, -8, 0).rotateX(-Math.PI / 2 - 0.08), m.beam); beam.position.set(0, fy, fz); tilt.add(beam); beam.visible = false;
-  return { root, tilt, wheels, steer, paint, bar, spec: d, body, beam, base: bodyGeo.attributes.position.array.slice() };
+  const v = { root, tilt, wheels, steer, paint, bar, spec: d, body, beam, base: bodyGeo.attributes.position.array.slice() };
+  // distant cars swap to a coarser copy of the same sculpture (unless dented, which only the fine one carries)
+  if (sculpt) { let far = false; v.setLod = f => { if (f === far || v.dented) return; far = f; const g = body.geometry; body.geometry = f ? shell.lo : (v.hiGeo || (v.hiGeo = bodyGeo)); }; }
+  return v;
 }
 // a main battle tank: angled hull, road wheels inside track skirts, a turret with a long gun that tracks you
 function makeTank() {
@@ -230,6 +238,7 @@ function makeTank() {
 }
 // push the body in around a local impact point
 export function dent(v, lx, ly, lz, depth) {
+  if (v.setLod) { v.setLod(false); v.dented = true; }
   const p = v.body.geometry.attributes.position, R = 0.85;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), dd = Math.hypot(x - lx, (y - ly) * 1.4, z - lz); if (dd > R) continue;

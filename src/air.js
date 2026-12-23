@@ -3,6 +3,7 @@
 // Jet: stick up/down pitches (pull back to climb), left/right banks; JUMP = more throttle, DODGE = less;
 // FIRE launches missiles. Helicopter: stick moves, JUMP climbs, DODGE descends. F again to bail out.
 import * as THREE from 'three';
+import { airframe } from './airframe.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { G, clamp, damp, angDiff, freeTree } from './util.js';
 import { Geo, CH } from './geo.js';
@@ -54,18 +55,9 @@ function MATS() {
 // a business jet: lathed fuselage, swept wings, T-tail, two rear engines
 export function makeJet(trim = 0x1a3a6a) {
   const m = MATS(), root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const pts = [[0.01, -8], [0.6, -7.4], [1.0, -5.5], [1.15, -2], [1.15, 3], [1.0, 5.2], [0.6, 6.6], [0.01, 7.3]].map(([r, z]) => new THREE.Vector2(r, z));
-  const fus = new THREE.LatheGeometry(pts, 20); fus.rotateX(Math.PI / 2); const f = new THREE.Mesh(fus, m.jet); f.castShadow = true; body.add(f);
   const trimM = new THREE.MeshStandardMaterial({ color: trim, roughness: 0.4, metalness: 0.3 });
-  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(1.17, 1.17, 9, 20, 1, true).rotateX(Math.PI / 2), trimM); stripe.scale.set(1, 0.18, 1); stripe.position.set(0, -0.35, 0); body.add(stripe);
-  const wing = new THREE.Shape(); wing.moveTo(0, 1.6); wing.lineTo(7.8, -1.4); wing.lineTo(8.1, -2.3); wing.lineTo(0, -1.4); wing.closePath();
-  for (const s of [-1, 1]) { const g = new THREE.ExtrudeGeometry(wing, { depth: 0.22, bevelEnabled: false }); g.rotateX(Math.PI / 2); if (s < 0) g.scale(-1, 1, 1); const w = new THREE.Mesh(g, m.jet); w.position.set(0, -0.55, 0.4); w.castShadow = true; body.add(w);
-    const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 2.6, 14).rotateX(Math.PI / 2), m.grey); eng.position.set(s * 1.55, 0.45, -4.6); body.add(eng); }
-  const fin = new THREE.Shape(); fin.moveTo(0, 0); fin.lineTo(2.2, 0); fin.lineTo(3.2, 2.6); fin.lineTo(2.2, 2.6); fin.closePath();
-  const fg = new THREE.ExtrudeGeometry(fin, { depth: 0.18, bevelEnabled: false }); fg.rotateY(-Math.PI / 2); const fm = new THREE.Mesh(fg, trimM); fm.position.set(0.09, 0.9, -7.8); body.add(fm);
-  const hs = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.12, 1.1), m.jet); hs.position.set(0, 3.45, -7.0); body.add(hs);
+  body.add(airframe('jet', 0xf2f2f0, trim));
   const win = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.85, 0.45, 1.1).rotateX(1.25), m.window); win.position.set(0, 0.35, 5.6); body.add(win);
-  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.CircleGeometry(0.16, 10), m.window); w.position.set(s * 1.14, 0.3, 3.4 - i * 1.0); w.rotation.y = s * Math.PI / 2; body.add(w); }
   for (const [x, z] of [[0, 4.6], [-1.6, -0.2], [1.6, -0.2]]) { const g = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 10).rotateZ(Math.PI / 2), m.dark); g.position.set(x, -1.5, z); body.add(g); const st = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.6, 0.08), m.grey); st.position.set(x, -1.15, z); body.add(st); }
   root.userData = { body, kind: 'jet' }; return root;
 }

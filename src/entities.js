@@ -432,6 +432,7 @@ export class Ents {
     for (const n of this.npcs) n.update(dt);
     // level of detail: far-off people are not drawn, and only those close by cast shadows (keeps busy streets fast)
     this.lodT = (this.lodT || 0) - dt; if (this.lodT <= 0) { this.lodT = 0.3; const cp = G.camera.position, far = G.player.fps ? 150 * Math.max(1, 62 / G.camera.fov) : 150;
+      for (const c of this.cars) if (c.m.setLod) c.m.setLod(c.pos.distanceToSquared(cp) > (G.player.fps ? 120 * 120 : 45 * 45) && G.player.car !== c);
       for (const n of this.npcs) { const d2 = n.pos.distanceToSquared(cp), r = n.rig.root; r.visible = d2 < far * far || !!n.base; if (n.rig.setLod) n.rig.setLod(d2 > 26 * 26); const sh = d2 < 45 * 45; if (n.lodSh !== sh) { n.lodSh = sh; r.traverse(o => { if (o.isMesh && o !== n.rig.shadow) o.castShadow = sh; }); } } }
     // car against car, and cars against people
     const cs = this.cars;

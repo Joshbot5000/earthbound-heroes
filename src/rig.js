@@ -123,7 +123,7 @@ export function makeRig(o) {
   const piv = (p, x, y, z) => { const q = new THREE.Group(); q.position.set(x, y, z); p.add(q); return q; };
   // the skeleton: the same pivots as always, so every animation drives the sculpted body unchanged
   const chest = piv(body, 0, 0.06, 0), neck = piv(chest, 0, 0.6, 0), head = piv(neck, 0, 0.13, 0.008);
-  const shL = piv(chest, 0.215, 0.5, 0), shR = piv(chest, -0.215, 0.5, 0), armL = piv(shL, 0.02, -0.02, 0), armR = piv(shR, -0.02, -0.02, 0), foreL = piv(armL, 0, -0.29, 0), foreR = piv(armR, 0, -0.29, 0);
+  const shL = piv(chest, 0.188, 0.5, 0), shR = piv(chest, -0.188, 0.5, 0), armL = piv(shL, 0.02, -0.02, 0), armR = piv(shR, -0.02, -0.02, 0), foreL = piv(armL, 0, -0.29, 0), foreR = piv(armR, 0, -0.29, 0);
   const legL = piv(body, 0.095, -0.05, 0), legR = piv(body, -0.095, -0.05, 0), shinL = piv(legL, 0, -0.41, 0), shinR = piv(legR, 0, -0.41, 0);
   const fem = o.fem ? 1 : 0, suited = o.suit !== undefined;
   const sleeve = suited || o.sleeves === 'long' ? 1 : o.sleeves === 'short' ? 0.1 : 0.27;
@@ -228,9 +228,9 @@ function gait(r, sp, dt, T) {
   // pelvis: lowest at double support when walking, at mid-stance when running; rotates with the leading leg, drops on the swing side, sways over the stance foot
   const c2 = Math.cos(4 * Math.PI * ph), bob = (1 - rs) * (-0.022 * c2) + rs * (-0.038 * Math.cos(4 * Math.PI * (ph - 0.16)) - 0.03);
   T.bodyY = 0.94 + bob * amp - 0.012 * amp; T.bodyX = lean;
-  T.pelY = -0.075 * Math.cos(2 * Math.PI * ph) * amp * (1 + rs * 0.4); T.bodyZ = 0.06 * Math.sin(2 * Math.PI * (ph - 0.08)) * amp * (1 - rs * 0.5); T.sway = 0.02 * Math.sin(2 * Math.PI * ph) * amp * (1 - rs * 0.7);
+  T.pelY = -0.04 * Math.cos(2 * Math.PI * ph) * amp * (1 + rs * 0.3); T.bodyZ = 0.012 * Math.sin(2 * Math.PI * (ph - 0.08)) * amp * (1 - rs * 0.5); T.sway = 0.005 * Math.sin(2 * Math.PI * ph) * amp * (1 - rs * 0.7);
   // shoulders counter-rotate; arms swing against the opposite leg; elbows bend more as you speed up
-  T.chestY = -T.pelY * (2.0 + rs * 0.4); T.chestX = -lean * 0.35;
+  T.chestY = -T.pelY * (1.6 + rs * 0.3); T.chestX = -lean * 0.35;
   const ak = 0.55 + rs * 0.25; T.aLx = -hR * ak - lean * 0.25 + rs * 0.18 * amp; T.aRx = -hL * ak - lean * 0.25 + rs * 0.18 * amp;
   T.aLz = 0.08 - rs * 0.05; T.aRz = -0.08 + rs * 0.05;
   T.fL = -(0.22 + rs * 1.05 + Math.max(0, hR) * 0.25) * Math.max(0.4, amp); T.fR = -(0.22 + rs * 1.05 + Math.max(0, hL) * 0.25) * Math.max(0.4, amp);
