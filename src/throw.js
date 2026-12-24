@@ -45,7 +45,7 @@ export class Throwables {
     const vel = _a.clone().multiplyScalar(19).add(_c.set(0, 5.5, 0)).addScaledVector(p.vel, 0.5);
     const m = model(k); m.position.copy(from); G.scene.add(m);
     this.list.push({ kind: k, m, pos: m.position, vel, fuse: k === 'frag' ? 2.2 : k === 'flash' || k === 'emp' ? 1.6 : k === 'sticky' ? 1e9 : 6, stuck: null, spin: new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9) });
-    p.punch = 0.01; p.side = 1; p.yaw = p.camYaw + Math.PI; G.audio.whoosh && G.audio.whoosh(0.6);
+    p.throwT = 0.001; p.yaw = p.camYaw + Math.PI; G.audio.whoosh && G.audio.whoosh(0.6);
   }
   update(dt) {
     const W = G.weapons;

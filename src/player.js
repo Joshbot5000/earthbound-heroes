@@ -311,6 +311,15 @@ export class Player {
     this.mantleT = Math.max(0, (this.mantleT || 0) - dt); if (this.mantleT > 0 && !grounded) A.mantle = this.mantleT / 0.35;
     A.speed = grounded ? this.speed : A.wallRun ? 12 : 0; A.air = !grounded && !A.climb && !A.wallRun && !A.mantle && !A.chute; A.vy = A.climb ? A.vy : v.y; A.down = this.dead; if (took && this.override) Object.assign(A, this.override.anim);
     if (armed && !A.swing && !this.dead) { A.aim = true; A.aim2 = !Wp.current.one; A.aimPitch = this.camPitch; }
+    // motion-captured moves layered on top: throws, hard landings, ledge climb-ups and a bored idle
+    { const C = this.clipS || (this.clipS = { name: '', t: 0, w: 0 }); C.w = 0; C.loop = false; C.mirror = false;
+      const still = grounded && this.speed < 0.25 && !armed && !this.punch && !this.dead && !this.swims && !took; this.stillT = still ? (this.stillT || 0) + dt : 0;
+      if (this.throwT > 0) { const u = (this.throwT += dt); if (u > 0.74) this.throwT = 0; else { C.name = 'throw'; C.t = 0.2 + u * 1.3; C.w = Math.min(1, u / 0.05, (0.74 - u) / 0.22); } }
+      else if (A.mantle) { C.name = 'climbUp'; C.t = (1 - A.mantle) * 0.6; C.w = 1; }
+      else if (this.landT > 0 && !this.dead) { C.name = 'land'; C.t = 0.04 + (1 - this.landT / 0.5) * 0.62; C.w = Math.min(1, this.landT / 0.12); }
+      else if (this.stillT > 7) { C.name = this.idleClip || (this.idleClip = ['fold', 'phone', 'yes'][Math.random() * 3 | 0]); C.t = this.stillT - 7; C.loop = true; C.w = Math.min(1, (this.stillT - 7) / 0.8); }
+      if (!still) this.idleClip = null;
+      A.clip = C.w > 0 ? C : false; }
     const r = this.rig; r.root.position.copy(p); r.root.rotation.y = this.yaw; if (this.swims) r.root.position.y -= 0.35;
     r.root.rotation.z = damp(r.root.rotation.z, this.swing ? clamp(-(v.x * Math.cos(this.yaw) - v.z * Math.sin(this.yaw)) * 0.02, -0.5, 0.5) : 0, 8, dt);
     animateRig(r, A, dt);

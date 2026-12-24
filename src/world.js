@@ -8,6 +8,7 @@ import { Geo, CH, BLOCK } from './geo.js';
 import { City, BASE } from './city.js';
 import { region, regionFor } from './regions.js';
 import { makeFacadeTextures, facadeMaterial, MeshBuilder } from './buildings.js';
+import { Storefronts } from './kit.js';
 import { cityMaterials, maskTexture, streetMeshes, bridgeSolids } from './citymesh.js';
 import { insideSolid, nearestWall, rayPrism, topAt } from './solid.js';
 import { Landmarks, surfTop } from './landmarks.js';
@@ -42,6 +43,7 @@ function gridTexture(lot, reg) {
 
 export class World {
   constructor(scene, q) {
+    this.store = new Storefronts(scene); this.shopVer = 0;
     this.scene = scene; this.q = q; this.chunks = new Map(); this.dyn = []; this.queue = []; this.stamp = 0; this.bigs = new Set(); this.surfs = new Set();
     this.collected = new Set(); try { this.collected = new Set(JSON.parse(localStorage.getItem('eh.orbs') || '[]')); } catch (e) { }
     const detail = canvasTex(256, (x, S) => { x.fillStyle = '#b8b8b8'; x.fillRect(0, 0, S, S); speckle(x, S, 9000, 0.16); });
@@ -299,6 +301,13 @@ export class World {
   // merged mesh of every building in the chunk
   buildBuildings(ch, far) {
     const mb = new MeshBuilder(); let n = 0; const tops = [];
+    // street-facing ground floors of shop buildings, for the modelled shopfronts
+    ch.shopWalls = far ? null : []; this.shopVer++;
+    const MAS = new Set([0, 1, 5, 9, 11]), shopWalls = (ring, y, style, seed) => { if (far) return; const n = ring.length / 2; let a = 0; for (let q = 0; q < n; q++) { const r = (q + 1) % n; a += ring[q * 2] * ring[r * 2 + 1] - ring[r * 2] * ring[q * 2 + 1]; } const sg = a > 0 ? 1 : -1;
+      for (let q = 0; q < n; q++) { const r = (q + 1) % n, ax = ring[q * 2], az = ring[q * 2 + 1], bx = ring[r * 2], bz = ring[r * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < 3.5) continue;
+        const nx = sg * (bz - az) / L, nz = -sg * (bx - ax) / L, mx = (ax + bx) / 2 + nx * 6, mz = (az + bz) / 2 + nz * 6;
+        if (ch.real && !(City.onRoad(mx, mz) || City.onRoad(mx + nx * 4, mz + nz * 4) || City.maskAt(mx, mz) === 6)) continue;
+        ch.shopWalls.push({ ax, az, bx, bz, nx, nz, y, classic: MAS.has(style), seed: (seed * 7.31 + q * 0.137) % 1 }); } };
     if (ch.real) {
       const c = City.active, B = c.b, reg = region(c.region), k = ch.cx + ',' + ch.cz;
       for (const i of c.bHome.get(k) || []) {
@@ -306,6 +315,7 @@ export class World {
         const rings = []; for (let r = B.ringStart[i]; r < B.ringStart[i + 1]; r++) { const o = B.rings[r * 2], m = B.rings[r * 2 + 1]; rings.push(B.v.subarray(o * 2, (o + m) * 2)); }
         const look = this.realLook(c, reg, i);
         const info = mb.building({ rings, y0: BASE + (B.minh[i] > 0.5 ? B.minh[i] : -4), y1: BASE + B.hgt[i], g: BASE, col: look.col, roofCol: look.roof, style: look.style, tex: look.tex, seed: hash2(i, 3, 1), shop: look.shop, roof: B.roof[i], parapet: !far });
+        if (look.shop && B.hgt[i] > 6 && B.minh[i] < 0.5) shopWalls(rings[0], BASE, look.style, hash2(i, 17, 3));
         { const sd = City.solid(i); if (info) { sd.y1 = info.y1; sd.maxy = info.roof ? info.y1 + info.rh : info.y1; if (info.roof) { sd.roofK = info.roof; sd.ob = info.ob; sd.rh = info.rh; } } }
         n++;
         if (!far && reg.tanks && B.hgt[i] < 45 && !B.roof[i]) { const w = B.box[i * 4 + 2] - B.box[i * 4], d = B.box[i * 4 + 3] - B.box[i * 4 + 1], k = Math.floor(Math.min(3, w * d / 120)); for (let t = 0; t < k; t++) { const tx = B.box[i * 4] + c.ox + w * (0.3 + 0.4 * hash2(i, t, 1)), tz = B.box[i * 4 + 1] + c.oz + d * (0.3 + 0.4 * hash2(i, t, 2)); if (rings.length === 1 && insideSolid({ rings }, tx, tz)) tops.push([tx, BASE + B.hgt[i], tz, 0]); } }
@@ -315,7 +325,7 @@ export class World {
     } else {
       // far chunks: merged perimeter blocks plus any detached buildings
       const list = far && ch.footFar ? ch.footFar.concat(ch.foot.filter(f => !f.perim)) : ch.foot;
-      for (const f of list) { const info = mb.building({ ...f, parapet: !far && f.parapet }); n++; const bx = f.box; if (bx && info && !f.perim) { bx.y1 = info.y1; bx.maxy = info.roof ? info.y1 + info.rh : info.y1; if (info.roof) { bx.roofK = info.roof; bx.ob = info.ob; bx.rh = info.rh; } else bx.roofK = 0; } }
+      for (const f of list) { const info = mb.building({ ...f, parapet: !far && f.parapet }); n++; if (f.shop && !f.perim && f.y0 < f.g + 0.5 && f.y1 - f.g > 6) shopWalls(f.rings[0], f.g, f.style, f.seed); const bx = f.box; if (bx && info && !f.perim) { bx.y1 = info.y1; bx.maxy = info.roof ? info.y1 + info.rh : info.y1; if (info.roof) { bx.roofK = info.roof; bx.ob = info.ob; bx.rh = info.rh; } else bx.roofK = 0; } }
     }
     if (mb.extra && !ch.plant) { ch.plant = true; for (const e of mb.extra) ch.boxes.push(e); }   // rooftop plant is solid too
     if (!n || mb.empty) return null;
@@ -403,6 +413,7 @@ export class World {
 
   // ---------- streaming ----------
   update(px, pz, budgetMs = 6) {
+    this.store.update(px, pz, this.chunks, this.shopVer);
     const cx = Math.floor(px / CH), cz = Math.floor(pz / CH), Rb = this.q.buildR, Rg = this.q.groundR;
     if (cx !== this.cc.x || cz !== this.cc.z) {
       this.cc = { x: cx, z: cz }; this.queue.length = 0;
@@ -440,7 +451,7 @@ export class World {
     ch.orbs.forEach((o, i) => { mx.makeTranslation(o[0], o[1], o[2]); m.setMatrixAt(i, mx); }); m.frustumCulled = false; ch.orbMesh = m; this.scene.add(m);
   }
   loadAll(px, pz) { this.cc = { x: 1e9, z: 1e9 }; this.update(px, pz, 1e9); }
-  reset() { for (const ch of this.chunks.values()) { this.dropGround(ch); this.dropBuildings(ch); } G.props && G.props.clear(); this.chunks.clear(); this.bigs.clear(); this.surfs.clear(); this.queue.length = 0; this.cc = { x: 1e9, z: 1e9 }; for (const d of this.dyn) if (d.mesh) this.scene.remove(d.mesh); this.dyn.length = 0; }
+  reset() { this.store.clear(); for (const ch of this.chunks.values()) { this.dropGround(ch); this.dropBuildings(ch); } G.props && G.props.clear(); this.chunks.clear(); this.bigs.clear(); this.surfs.clear(); this.queue.length = 0; this.cc = { x: 1e9, z: 1e9 }; for (const d of this.dyn) if (d.mesh) this.scene.remove(d.mesh); this.dyn.length = 0; }
   updateFar(cx, cz) {
     const N = this.farN, g = this.far.geometry, p = g.attributes.position, col = g.attributes.color, c = [0, 0, 0], Rg = this.q.groundR;
     this.far.position.set((cx + 0.5) * CH - CH / 2, 0, (cz + 0.5) * CH - CH / 2);
@@ -461,7 +472,7 @@ export class World {
     for (const m of Object.values(this.grids)) m.roughness = lerp(0.88, 0.3, wet);
     this.waterMat.userData.u.uT.value = G.time;
     for (const ch of this.chunks.values()) if (ch.orbMesh) ch.orbMesh.rotation.y = 0;
-    G.props && G.props.setLighting(night, blackout);
+    G.props && G.props.setLighting(night, blackout); this.store.setLighting(night, blackout);
   }
 
   // ---------- queries ----------

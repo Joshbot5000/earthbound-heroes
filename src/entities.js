@@ -303,12 +303,13 @@ export class NPC {
       } else if (this.burning > 0) { this.wander(dt, 6.5); if (Math.random() < dt * 2) this.sgn = -this.sgn; }
       else if (this.kind === 'thug') {
         if (!this.alert && sees && dp < 26) { this.alert = true; if (this.gang) for (const m of this.gang.members) m.alert = true; }
-        if (this.alert && (sees || dp < 8)) this.fight(pl, dt, sees && G.world.los(_a.copy(p).setY(p.y + 1.5), _b.copy(pl.pos).setY(pl.pos.y + 1))); else { this.vel.x *= 0.9; this.vel.z *= 0.9; if (this.alert && !sees) this.wander(dt, 2); }
+        if (this.alert && (sees || dp < 8)) this.fight(pl, dt, sees && G.world.los(_a.copy(p).setY(p.y + 1.5), _b.copy(pl.pos).setY(pl.pos.y + 1))); else { this.vel.x *= 0.9; this.vel.z *= 0.9; if (this.alert && !sees) this.wander(dt, 2); else if (!this.alert && !this.idleClip) this.idleClip = ['fold', 'phone', 'fold', 'no'][Math.random() * 4 | 0]; }
       } else if (this.kind === 'cop') {
         if (G.wanted.level > 0) { const tgt = G.wanted.seen ? pl.pos : G.wanted.last; if (G.wanted.seen) this.fight(pl, dt, this.canSee); else if (this.moveTo(tgt.x, tgt.z, 5.5, dt) < 6) this.wander(dt, 2.5); }
         else this.wander(dt, 1.6);
       } else if (this.state === 'flee') { this.t -= dt; const ax = p.x - this.fx, az = p.z - this.fz, l = Math.hypot(ax, az) || 1; this.moveTo(p.x + ax / l * 10, p.z + az / l * 10, 6.8, dt); A.flail = true; if (this.t <= 0) this.state = 'walk'; }
-      else this.wander(dt, 1.5);
+      else if (this.pause > 0) { this.pause -= dt; this.vel.x *= Math.exp(-6 * dt); this.vel.z *= Math.exp(-6 * dt); if (this.pause <= 0) this.idleClip = null; }
+      else { this.wander(dt, 1.5); if (this.kind === 'ped' && Math.random() < dt * 0.03) { this.pause = 4 + Math.random() * 9; this.idleClip = ['phone', 'fold', 'drink', 'yes', 'no', 'phone'][Math.random() * 6 | 0]; this.clipT = 0; } }
     }
     // integrate
     this.vel.y -= GRAV * dt; p.addScaledVector(this.vel, dt); G.world.collide(p, 0.35, 1.8, this.vel, out); this.grounded = out.grounded;
@@ -319,6 +320,17 @@ export class NPC {
     if (this.flinch) { this.flinch.t += dt; A.flinch = this.flinch; if (this.flinch.t > 0.6) this.flinch = A.flinch = null; }
     if (this.dead && this.deathInfo) { const I = this.deathInfo; A.dying = A.dying || {}; Object.assign(A.dying, I); A.dying.t = this.deadT; A.down = false; A.flail = false; A.air = false; A.speed = 0;
       if (!this.pooled && this.deadT > 1.1 && this.grounded) { this.pooled = true; G.gore.pool(this); } }
+    // motion-captured clips: idle business on the pavement, the infected shambling and clawing, staggering from hits
+    { const C = this.clipS || (this.clipS = { name: '', t: 0, w: 0, mirror: Math.random() < 0.5 }); C.loop = true; this.clipT = (this.clipT || 0) + dt; let want = 0;
+      if (this.state === 'flee' || this.alert) this.idleClip = null, this.pause = 0;
+      this.stagT = this.state === 'stagger' ? (this.stagT || 0) + dt : 0;
+      if (!this.dead && this.state !== 'down') {
+        if (this.infected > 0) { want = 1; if (this.punch > 0) { C.name = 'zScratch'; C.t = 0.3 + this.punch * 0.9; C.loop = false; } else { const mv = A.speed > 0.6; C.name = mv ? 'zWalk' : 'zIdle'; C.t = this.clipT * (mv ? clamp(A.speed / 1.3, 0.6, 1.8) : 1); } }
+        else if (this.state === 'stagger') { want = 0.85; C.name = 'hit'; C.loop = false; C.t = Math.min(0.3, this.stagT * 0.8); }
+        else if (this.idleClip && A.speed < 0.7 && !A.air && !this.punch) { want = 1; C.name = this.idleClip; C.t = this.clipT; }
+      }
+      this.cw = (this.cw || 0) + (want - (this.cw || 0)) * Math.min(1, dt * (want > (this.cw || 0) ? 6 : 4)); C.w = this.cw * (want > 0 ? 1 : 1);
+      A.clip = C.w > 0.01 && C.name ? C : false; }
     if (this.frozen <= 0) animateRig(r, A, dt);
     if (this.dead && this.deadT > 7) r.root.position.y -= (this.deadT - 7) * 0.4;
   }

@@ -6,6 +6,22 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clamp, lerp, damp } from './util.js';
 import { blobTex } from './vehicles.js';
 import { bodyGeometry, bodyMaterial, headGeometry, hairGeometry } from './body.js';
+import ANIM from './anims.json';
+import { hairModel, hairTextures, pickHair, EMPTY } from './hair.js';
+
+// ---------- motion-captured clips (Universal Animation Library, CC0) ----------
+// Baked offline into this rig's own joint channels (tools/bakeanim.mjs), so any character can play them with no
+// model or mixer at runtime. sampleClip(name, t, mirror) -> pose channels; a mirrored clip swaps left and right.
+const MIR = { aLx: 'aRx', aRx: 'aLx', aLy: 'aRy', aRy: 'aLy', aLz: 'aRz', aRz: 'aLz', fL: 'fR', fR: 'fL', lLx: 'lRx', lRx: 'lLx', sL: 'sR', sR: 'sL', ankL: 'ankR', ankR: 'ankL', lLz: 'lRz', lRz: 'lLz' };
+const NEG = new Set(['lLz', 'lRz', 'aLy', 'aRy', 'aLz', 'aRz', 'chestY', 'pelY', 'bodyZ', 'roll']);
+export const CLIPS = ANIM.clips;
+export function clipLen(name) { const c = CLIPS[name]; return c ? c.d : 0; }
+export function sampleClip(name, t, out, w = 1, mirror = false, loop = false) {
+  const c = CLIPS[name]; if (!c) return out; const f = (loop ? ((t % c.d) + c.d) % c.d : Math.min(Math.max(t, 0), c.d)) * ANIM.fps, i = Math.min(c.n - 1, Math.floor(f)), j = Math.min(c.n - 1, loop && i === c.n - 1 ? 0 : i + 1), u = f - i;
+  for (const k in c.ch) { const a = c.ch[k], v = a[i] + (a[j] - a[i]) * u, key = mirror ? (MIR[k] || k) : k, val = mirror && NEG.has(k) ? -v : v;
+    out[key] = out[key] === undefined ? val : out[key] + (val - out[key]) * w; }
+  return out;
+}
 
 const V2 = THREE.Vector2;
 function lathe(profile, seg = 14) { if (profile[0][1] > profile[profile.length - 1][1]) profile = profile.slice().reverse(); const g = new THREE.LatheGeometry(profile.map(([r, y]) => new V2(Math.max(0.001, r), y)), seg); g.computeVertexNormals(); return g; }
@@ -118,13 +134,13 @@ export function makeRig(o) {
   } else { top = mk(o.top ?? 0x4a5a7a); bottom = mk(o.bottom ?? 0x2a2e38, { rough: 0.8 }); shoes = mk(o.shoes ?? 0x1c1c1e, { rough: 0.45 }); }
   const accent = mk(o.accent ?? 0x222222, { rough: 0.3, mat: { emissive: new THREE.Color(o.accent ?? 0), emissiveIntensity: o.accentGlow ?? 0 } });
   const hairM = mk(o.hair ?? 0x2a1a10, { rough: 0.48, sheen: 1, mat: { sheenRoughness: 0.35, sheenColor: new THREE.Color(o.hair ?? 0x2a1a10).lerp(new THREE.Color(0xffffff), 0.35) } });
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.position.y = 0.94;
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.position.y = 0.94; body.rotation.order = 'YXZ';
   const add = (geo, mat, parent, x = 0, y = 0, z = 0, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; parent.add(m); return m; };
   const piv = (p, x, y, z) => { const q = new THREE.Group(); q.position.set(x, y, z); p.add(q); return q; };
   // the skeleton: the same pivots as always, so every animation drives the sculpted body unchanged
-  const chest = piv(body, 0, 0.06, 0), neck = piv(chest, 0, 0.6, 0), head = piv(neck, 0, 0.13, 0.008);
+  const chest = piv(body, 0, 0.06, 0); chest.rotation.order = 'YXZ'; const neck = piv(chest, 0, 0.6, 0), head = piv(neck, 0, 0.13, 0.008);
   const shL = piv(chest, 0.188, 0.5, 0), shR = piv(chest, -0.188, 0.5, 0), armL = piv(shL, 0.02, -0.02, 0), armR = piv(shR, -0.02, -0.02, 0), foreL = piv(armL, 0, -0.29, 0), foreR = piv(armR, 0, -0.29, 0);
-  const legL = piv(body, 0.095, -0.05, 0), legR = piv(body, -0.095, -0.05, 0), shinL = piv(legL, 0, -0.41, 0), shinR = piv(legR, 0, -0.41, 0);
+  armL.rotation.order = armR.rotation.order = 'XZY'; const legL = piv(body, 0.095, -0.05, 0), legR = piv(body, -0.095, -0.05, 0), shinL = piv(legL, 0, -0.41, 0), shinR = piv(legR, 0, -0.41, 0);
   const fem = o.fem ? 1 : 0, suited = o.suit !== undefined;
   const sleeve = suited || o.sleeves === 'long' ? 1 : o.sleeves === 'short' ? 0.1 : 0.27;
   const tex = suited && o.pattern ? suitTexture(o.pattern) : null;
@@ -149,7 +165,13 @@ export function makeRig(o) {
   } else {
     for (const s of [-1, 1]) { const eye = add(g.eye2 || (g.eye2 = new THREE.SphereGeometry(0.0118, 14, 10)), mk(0xd8d0c6, { rough: 0.12 }), head, s * 0.036, 0.025, 0.094, false); add(g.iris || (g.iris = new THREE.SphereGeometry(0.0072, 12, 8).scale(1, 1, 0.5)), mk(o.eyes ?? 0x3a2a1c, { rough: 0.05 }), eye, 0, 0, 0.0095, false); }
     if (o.hood) add(g.hood, top, head, 0, 0.01, -0.01);
-    else if (o.hairStyle !== 'bald') { const hs = o.hairStyle === 'long' ? 'long' : o.hairStyle === 'bun' ? 'bun' : 'short'; swaps.push([add(hairGeometry(hs), hairM, head), hairGeometry(hs), hairGeometry(hs, true)]); }
+    else if (o.hairStyle !== 'bald') { const hs = o.hairStyle === 'long' ? 'long' : o.hairStyle === 'bun' ? 'bun' : 'short', hm2 = hairModel(pickHair(hs, fem, o.hairR ?? Math.random()));
+      if (hm2) { Object.assign(hairM, hairTextures(hm2.tex)); hairM.side = THREE.DoubleSide; hairM.color.multiplyScalar(1.25); hairM.needsUpdate = true; swaps.push([add(hm2.geo, hairM, head), hm2.geo, hairGeometry(hs, true)]); }
+      else swaps.push([add(hairGeometry(hs), hairM, head), hairGeometry(hs), hairGeometry(hs, true)]); }
+    // modelled eyebrows for everyone, and a beard on some of the men
+    { const browM = mk(o.hair ?? 0x2a1a10, { rough: 0.6, sheen: 0.6, mat: { side: THREE.DoubleSide, ...hairTextures(1) } }), bw = hairModel(fem ? 'Eyebrows_Female' : 'Eyebrows_Regular'); browM.color.multiplyScalar(1.1);
+      if (bw) swaps.push([add(bw.geo, browM, head, 0, 0, 0, false), bw.geo, EMPTY]);
+      if (!fem && (o.beard ?? Math.random() < 0.22)) { const bd = hairModel('Hair_Beard'); if (bd) swaps.push([add(bd.geo, browM, head, 0, 0, 0, false), bd.geo, EMPTY]); } }
     if (o.headwear === 'custodian') { add(g.custodian, mk(0x10141c, { rough: 0.4 }), head, 0, 0.06, -0.005); add(new THREE.CircleGeometry(0.03, 8), mk(0xc0c4c8, { metal: 1, rough: 0.2 }), head, 0, 0.17, 0.112); }
     if (o.headwear === 'cap') { add(g.cap, mk(o.capCol ?? 0x14182a, { rough: 0.6 }), head, 0, 0.1, 0); add(g.visor, mk(0x111111, { rough: 0.3 }), head, 0, 0.07, 0.05); }
     if (o.mask) add(new THREE.SphereGeometry(0.115, 16, 8, -Math.PI * 0.45, Math.PI * 0.9, Math.PI * 0.5, Math.PI * 0.22), mk(o.mask, { rough: 0.6 }), head, 0, 0.0, 0.006);
@@ -305,11 +327,14 @@ export function animateRig(r, s, dt) {
     else { T.bodyY -= 0.13 * a; if (sd > 0) T.sL += 1.0 * a; else T.sR += 1.0 * a; T.bodyZ += sd * 0.2 * a; }
   }
   if (s.air || s.swing || s.flip || s.dive || s.land || s.fly || s.slide || s.climb || s.chute || s.mantle || s.sit || s.down || s.wall) { T.pelY = 0; T.sway = 0; T.ankL = T.ankR = s.air || s.swing || s.dive || s.fly ? -0.35 : 0; }
-  const P = r.pose, k = s.snap ? 1 : 1 - Math.exp(-(s.dying ? 22 : sp > 0.15 && !s.air && !s.swing ? 30 : 14) * dt);
+  T.aLy = 0; T.aRy = 0; T.lLz = 0; T.lRz = 0;
+  // a mocap clip layered over everything above: s.clip = { name, t, w, mirror, loop }
+  if (s.clip && s.clip.w > 0.001 && !s.dying) { const C = s.clip; sampleClip(C.name, C.t, T, C.w, C.mirror, C.loop); if (C.w > 0.5) { T.pelY *= 1; T.sway = 0; } }
+  const P = r.pose, k = s.snap ? 1 : s.clip && s.clip.w > 0.3 ? 1 - Math.exp(-26 * dt) : 1 - Math.exp(-(s.dying ? 22 : sp > 0.15 && !s.air && !s.swing ? 30 : 14) * dt);
   for (const n in T) P[n] = P[n] === undefined ? T[n] : P[n] + (T[n] - P[n]) * k;
   r.body.rotation.x = P.bodyX; r.body.position.y = P.bodyY; r.body.rotation.z = P.bodyZ; r.body.rotation.y = P.pelY; r.body.position.x = P.sway; if (r.ankL) { r.ankL.rotation.x = -P.ankL; r.ankR.rotation.x = -P.ankR; } r.chest.rotation.y = P.chestY; r.chest.rotation.x = P.chestX; r.neck.rotation.x = P.headX;
-  r.armL.rotation.set(P.aLx, 0, P.aLz); r.armR.rotation.set(P.aRx, 0, P.aRz); r.foreL.rotation.x = P.fL; r.foreR.rotation.x = P.fR;
-  r.legL.rotation.x = -P.lLx; r.legR.rotation.x = -P.lRx; r.shinL.rotation.x = P.sL; r.shinR.rotation.x = P.sR;
+  r.armL.rotation.set(P.aLx, P.aLy, P.aLz); r.armR.rotation.set(P.aRx, P.aRy, P.aRz); r.foreL.rotation.x = P.fL; r.foreR.rotation.x = P.fR;
+  r.legL.rotation.x = -P.lLx; r.legR.rotation.x = -P.lRx; r.legL.rotation.z = P.lLz; r.legR.rotation.z = P.lRz; r.shinL.rotation.x = P.sL; r.shinR.rotation.x = P.sR;
   r.root.rotation.x = P.rootX; r.root.rotation.y += P.twist; r.root.position.y += P.lift * (r.root.scale.x || 1); r.neck.rotation.z = P.roll; r.shadow.visible = !s.down;
   // foot grounding: whatever the gait does, the lowest sole never dips below the floor - the pelvis rides up instead
   if (r.ankL && !(s.air || s.swing || s.flip || s.dive || s.fly || s.chute || s.climb || s.wall || s.mantle || s.sit || s.down || s.dying || s.slide)) {
