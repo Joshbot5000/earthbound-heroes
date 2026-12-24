@@ -9,6 +9,7 @@ import { City, BASE } from './city.js';
 import { moreLandmarks } from './landmarks2.js';
 import { detailedLandmarks } from './landmarks3.js';
 import { stPauls } from './classic.js';
+import { londonEye as londonEyeV2 } from './eye.js';
 
 const M = 111320;
 const mats = {};
@@ -134,7 +135,7 @@ function onion(b, r, y, mat, tip = 0.5) {
 // ---------- the catalogue ----------
 export const LANDMARKS = [
   { name: 'Big Ben (Elizabeth Tower)', lat: 51.50073, lon: -0.12463, hide: 11, build: () => clockTower({ w: 12, shaft: 54, clockH: 15, clockR: 3.5, clock: true, belfry: 10, spire: 15 }) },
-  { name: 'London Eye', lat: 51.50330, lon: -0.11960, hide: 70, rot: 0, build: londonEye },
+  { name: 'London Eye', lat: 51.50330, lon: -0.11960, hide: 70, rot: 0, build: () => londonEyeV2({ B }) },
   { name: 'Tower Bridge', lat: 51.50546, lon: -0.07537, hide: 45, road: 'Tower Bridge', build: towerBridge },
   { name: 'The Shard', lat: 51.50449, lon: -0.08650, hide: 34, build: () => { const b = new B(), m = MAT(); const g = new THREE.CylinderGeometry(2, 34, 306, 8, 12); g.rotateY(Math.PI / 8); b.mesh(g, m.glass, 0, 153, 0); for (let i = 0; i < 4; i++) { const p = new THREE.ConeGeometry(2.4, 16, 3); b.mesh(p, m.glass, Math.cos(i * 1.6) * 1.8, 312, Math.sin(i * 1.6) * 1.8); } for (let k = 0; k < 6; k++) { const r = 32 - k * 5.4; b.solids.push([0, 0, r * 1.5, r * 1.5, k * 50, (k + 1) * 50, Math.PI / 8]); } return b; } },
   { name: "St Paul's Cathedral", lat: 51.51384, lon: -0.09825, hide: 95, hideBox: [92, 48], build: () => stPaulsB() },
@@ -646,7 +647,7 @@ export const Landmarks = {
     for (const g of live) {
       if (!g.parent) continue;
       const u = g.userData;
-      if (u.wheel) { u.wheel.rotation.x += dt * 0.0045 * 60 / 60; for (const p of u.pods) p.rotation.x = -u.wheel.rotation.x; }
+      if (u.wheel) { u.wheel.rotation.x += dt * 0.0045 * 60 / 60; for (const p of u.pods) p.rotation.x = -u.wheel.rotation.x; if (u.tick) u.tick(dt); }
       if (u.eiffel) { const n = G.sky ? G.sky.night : 0; u.eiffel.iron.emissiveIntensity = n * 0.55; u.eiffel.frieze.emissiveIntensity = n * 0.6; const ms = G.sky ? G.sky.now() : Date.now(), min = new Date(ms + 3600000).getUTCMinutes(); const on = n > 0.5 && min < 5 ? 1 : 0; u.sparkle.material.uniforms.uA.value = on * 2.5; u.sparkle.material.uniforms.uT.value = G.time; u.sparkle.visible = on > 0; }
       if (u.glow || u.sail) { const n = G.sky ? G.sky.night : 0; if (u.glow) { u.glow.emissiveIntensity = n * 2.2; u.glow.emissive.setHSL((G.time * 0.05) % 1, 0.8, 0.5); } if (u.sail) u.sail.emissiveIntensity = n * 0.8; }
       if (u.winGlow) { const n = G.sky ? G.sky.night : 0; for (const mm of u.winGlow) mm.emissiveIntensity = n * 0.85; }

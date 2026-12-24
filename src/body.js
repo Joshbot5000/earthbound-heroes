@@ -143,6 +143,8 @@ export function bodyMaterial(o) {
     s.fragmentShader = `uniform vec3 uSkin, uTop, uBot, uSeam, uRough; uniform float uSuit, uSeamK, uPatK, uMetal, uSleeve, uNeckTop; uniform sampler2D uPat, uPatE; varying vec3 vRest; varying vec3 vRestN; varying float vSeg; varying float vArm; varying float vArmD;
       vec4 tri(sampler2D t, vec3 p, vec3 n){ vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z); return texture2D(t, p.yz * 3.0) * w.x + texture2D(t, p.xz * 3.0) * w.y + texture2D(t, p.xy * 3.0) * w.z; }
       float h1(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      // bump from a height field via screen derivatives: real folds and creases without any extra geometry
+      vec3 clothBump(vec3 sp, vec3 sn, float h){ vec3 sx = dFdx(sp), sy = dFdy(sp), r1 = cross(sy, sn), r2 = cross(sn, sx); float det = dot(sx, r1); vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(det) * sn - g); }
       \n` + s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         // clothing regions worked out per pixel so hems, cuffs and collars are crisp lines
@@ -170,8 +172,19 @@ export function bodyMaterial(o) {
           if (vSeg > 2.5 && vSeg < 4.5) seam = max(seam, smoothstep(0.006, 0.0, abs(vRest.y - 1.2) - 0.002));
           base = mix(base, base * 0.35, seam * 0.8);
         }
-        diffuseColor.rgb = base;
+        // fabric relief: folds bunch inside the elbow and behind the knee, trousers stack at the ankle, a shirt gathers
+        // at the waist, and everything has a soft drape; a hero suit gets only a faint stretch
+        float hc = 0.0, ang = atan(vRest.x, vRest.z);
+        if (vArm > 0.5) { float el = exp(-pow((vArmD - 0.29) / 0.045, 2.0)); hc += el * sin(vArmD * 520.0 + ang * 3.0) * 0.0016; hc += sin(vArmD * 140.0 + vRest.x * 40.0) * 0.0005; }
+        else if (vSeg > 4.5) { float kn = exp(-pow((vRest.y - 0.5) / 0.05, 2.0)); hc += kn * sin(vRest.y * 380.0 + vRest.x * 70.0) * 0.0015;
+          float an = smoothstep(0.24, 0.1, vRest.y); hc += an * sin(vRest.y * 300.0 + sin(ang * 4.0) * 1.5) * 0.002; hc += sin(vRest.y * 70.0 + vRest.x * 30.0) * 0.0007; }
+        else { float wa = exp(-pow((vRest.y - 1.0) / 0.035, 2.0)); hc += wa * sin(ang * 22.0 + vRest.y * 60.0) * 0.0014; hc += sin(vRest.y * 48.0 + sin(vRest.x * 26.0) * 2.0) * 0.0009 * step(vRest.y, 1.5);
+          hc -= 0.0012 * smoothstep(0.0035, 0.0, abs(vRest.x) - 0.0015) * step(0.0, vRest.z) * step(1.0, vRest.y) * step(vRest.y, 1.5) * (1.0 - uNeckTop * 0.0); }
+        hc *= cloth * (1.0 - 0.8 * uSuit);
+        diffuseColor.rgb = base * (1.0 + clamp(hc * 120.0, -0.12, 0.1));
         float vSeamGlow = seam * uSeamK;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = clothBump(-vViewPosition, normal, hc);`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = dot(reg, uRough) * (1.0 - 0.15 * pat.r * uPatK);`)
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = uMetal * cloth;`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += patE.rgb * uPatK * cloth + uSeam * vSeamGlow;`);

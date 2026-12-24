@@ -357,7 +357,7 @@ export class World {
     return { style, tex, col, roof, shop: cls === 3 || (h < 30 && h > 7 && r2 < (c.region === 'india' ? 0.55 : 0.3) && cls !== 1 && cls !== 5) };
   }
   buildGround(ch) {
-    const real = ch.real, N = real ? 32 : this.q.groundSeg * 2, g = new THREE.PlaneGeometry(CH, CH, N, N); g.rotateX(-Math.PI / 2);
+    const real = ch.real, N = real ? 48 : this.q.groundSeg * 2, g = new THREE.PlaneGeometry(CH, CH, N, N); g.rotateX(-Math.PI / 2);
     const p = g.attributes.position, uv = g.attributes.uv, col = new Float32Array(p.count * 3), c = [0, 0, 0];
     ch.hN = N; ch.hgt = new Float32Array(p.count);   // kept so physics stands on exactly the surface that is drawn
     for (let i = 0; i < p.count; i++) {
@@ -381,8 +381,19 @@ export class World {
     const N = ch.hN, s = CH / N, fx = (x - ch.x0) / s, fz = (z - ch.z0) / s; let ix = Math.floor(fx), iz = Math.floor(fz);
     if (ix > N - 1) ix = N - 1; if (iz > N - 1) iz = N - 1; if (ix < 0) ix = 0; if (iz < 0) iz = 0;
     const tx = fx - ix, tz = fz - iz, w = N + 1, H = ch.hgt, a = H[iz * w + ix], b = H[(iz + 1) * w + ix], d = H[iz * w + ix + 1];
-    if (tx + tz <= 1) return a + (d - a) * tx + (b - a) * tz;
-    const c = H[(iz + 1) * w + ix + 1]; return c + (b - c) * (1 - tx) + (d - c) * (1 - tz);
+    let h; if (tx + tz <= 1) h = a + (d - a) * tx + (b - a) * tz; else { const c = H[(iz + 1) * w + ix + 1]; h = c + (b - c) * (1 - tx) + (d - c) * (1 - tz); }
+    // in a mapped city the streets, pavements and lawns are drawn flat at street level right up to the river wall,
+    // while the coarse ground mesh dips towards the water: stand on what is drawn, never inside it
+    if (ch.real && h < BASE && City.inside(x, z) && (City.maskAt(x, z) !== 0 || City.onRoad(x, z))) h = Math.max(h, Geo.height(x, z));
+    return h;
+  }
+  // the highest walkable thing under (x, z) that something at height y could stand on: ground, bridge decks,
+  // plinths and steps (anything within a step of y), and landmark floors. Used by traffic, which has no body collision.
+  surfaceAt(x, z, y = 1e9) {
+    let g = this.groundAt(x, z); const lim = y + 0.7;
+    this.forBoxes(x - 0.05, z - 0.05, x + 0.05, z + 0.05, b => { if (b.miny > lim) return; const t = topAt(b, x, z); if (t > g && t <= lim && insideSolid(b, x, z)) g = t; });
+    for (const s of this.surfs) if (x > s.minx && x < s.maxx && z > s.minz && z < s.maxz) { const t = surfTop(s, x, z); if (t > g && t <= lim) g = t; }
+    return g;
   }
   dropGround(ch) {
     if (ch.ground) { this.scene.remove(ch.ground); ch.ground.geometry.dispose(); ch.ground = null; ch.hgt = null; }

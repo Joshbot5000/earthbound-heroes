@@ -315,7 +315,7 @@ export function animateRig(r, s, dt) {
   if (r.ankL && !(s.air || s.swing || s.flip || s.dive || s.fly || s.chute || s.climb || s.wall || s.mantle || s.sit || s.down || s.dying || s.slide)) {
     r.root.updateMatrixWorld(true); const sc = r.root.scale.y || 1; let mn = 1e9;
     for (const a of [r.ankL, r.ankR]) for (const z of [-0.08, 0.18]) { _fp.set(0, -0.07, z).applyMatrix4(a.matrixWorld); mn = Math.min(mn, _fp.y); }
-    const lift = (r.root.matrixWorld.elements[13] + 0.004 * sc) - mn; if (lift > 0) { r.body.position.y += lift / sc; r.root.updateMatrixWorld(true); }
+    const lift = (r.root.matrixWorld.elements[13] + 0.022 * sc) - mn; if (lift > 0) { r.body.position.y += lift / sc; r.root.updateMatrixWorld(true); }
   }
 }
 const _fp = new THREE.Vector3();

@@ -61,7 +61,7 @@ export class Car {
       if (out.grounded) grounded = true; if (out.box) onTop = Math.max(onTop, out.box.maxy);
     }
     // the ground under the centre of the car (or the deck/roof it is driving on), not the highest corner
-    const g = Math.max(G.world.groundAt(p.x, p.z), onTop); if (p.y < g) { p.y = g; grounded = true; }
+    const g = Math.max(G.world.surfaceAt(p.x, p.z, p.y), onTop); if (p.y < g) { p.y = g; grounded = true; }
     if (hitN) { const loss = hitN[4]; if (loss > 4) { this.damage(loss * 1.5 * (this.spec.mass > 5000 ? 0.3 : 1), hitN[2], hitN[3]); G.audio.crash(p, loss); if (this === G.player.car) G.shake = Math.min(1, loss / 18); } }
     G.props && G.props.carHit(this);
     if (G.world.insideAny(p, 1.4)) { p.x = px; p.z = pz; this.vel.x *= -0.2; this.vel.z *= -0.2; }   // never end inside a building
@@ -73,16 +73,16 @@ export class Car {
   spinFrom(x, z, speed) { const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), dx = x - this.pos.x, dz = z - this.pos.z, side = dx * fz - dz * fx, along = dx * fx + dz * fz; this.av += clamp(-side * along * speed * 0.02, -2.5, 2.5); }
   sync(dt) {
     const r = this.m.root; if (r.rotation.order !== 'YXZ') r.rotation.order = 'YXZ';
-    const p = this.pos, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); r.position.copy(p); r.rotation.y = this.yaw;
+    const p = this.pos, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); r.position.copy(p); r.position.y += 0.025; r.rotation.y = this.yaw;
     if (this.grounded && dt) {
       // body follows the slope of the ground under the wheels, smoothly
-      const W = G.world, L = this.spec.wb, T = this.spec.track, hf = W.groundAt(p.x + fx * L, p.z + fz * L), hb = W.groundAt(p.x - fx * L, p.z - fz * L), hl = W.groundAt(p.x - fz * T, p.z + fx * T), hr = W.groundAt(p.x + fz * T, p.z - fx * T);
+      const W = G.world, L = this.spec.wb, T = this.spec.track, hf = W.surfaceAt(p.x + fx * L, p.z + fz * L, p.y), hb = W.surfaceAt(p.x - fx * L, p.z - fz * L, p.y), hl = W.surfaceAt(p.x - fz * T, p.z + fx * T, p.y), hr = W.surfaceAt(p.x + fz * T, p.z - fx * T, p.y);
       r.rotation.x = damp(r.rotation.x, clamp(-Math.atan2(hf - hb, 2 * L), -0.5, 0.5), 30, dt); r.rotation.z = damp(r.rotation.z, clamp(-Math.atan2(hr - hl, 2 * T), -0.4, 0.4), 30, dt);
       // the wheels always sit on the road: lift the body by however far the lowest wheel would sink into it
       // with yaw applied first (order YXZ), a wheel 'a' metres forward and 'b' to the side sits at y + (-sin(rx)·a) + (sin(rz)·b)
       const sx = Math.sin(r.rotation.x), sz = Math.sin(r.rotation.z); let lift = 0;
       for (const [gl, a, b] of [[hf, L, 0], [hb, -L, 0], [hl, 0, -T], [hr, 0, T]]) lift = Math.max(lift, gl - (p.y - sx * a + sz * b));
-      r.position.y = p.y + clamp(lift, 0, 0.6);
+      r.position.y = p.y + 0.025 + clamp(lift, 0, 0.6);
     } else if (dt) { r.rotation.x += this.launch * dt; }
     if (dt) {
       // suspension: acceleration squat and cornering roll, filtered so frame-to-frame noise never shows
@@ -132,7 +132,7 @@ export class Car {
     for (const n of G.ents.npcs) if (!n.dead) block(n.pos, 1.3);
     if (this.frozen > 0 || this.emp > 0) target = 0;
     this.vf = damp(this.vf, target, target < this.vf ? 4 : 1.2, dt); if (this.frozen > 0) this.vf = 0;
-    const e = DIRS[this.dir]; p.x += e[0] * this.vf * dt; p.z += e[1] * this.vf * dt; p.y = G.world.groundAt(p.x, p.z); this.grounded = true;
+    const e = DIRS[this.dir]; p.x += e[0] * this.vf * dt; p.z += e[1] * this.vf * dt; p.y = G.world.surfaceAt(p.x, p.z, p.y); this.grounded = true;
     this.vel.set(e[0] * this.vf, 0, e[1] * this.vf);
     this.yaw += angDiff(this.yaw, Math.atan2(e[0], e[1])) * Math.min(1, 5 * dt); this.steer = 0; out.box = null; this.sync(dt);
   }
@@ -165,7 +165,7 @@ export class Car {
       const cls = R.cls[this.re]; this.lane = Math.max(1.7, ROAD_W[cls] / 4) * (C.drive === 'left' ? -1 : 1); this.cruise = [0, 22, 18, 14, 12.5, 11, 8.5, 5, 5][cls] * (0.85 + Math.random() * 0.25);
     }
     City.along(this.re, this.rs, this.rdir, this.lane, _o);
-    const k = 1 - Math.exp(-6 * dt); p.x += (_o.x - p.x) * k; p.z += (_o.z - p.z) * k; p.y = G.world.groundAt(p.x, p.z);
+    const k = 1 - Math.exp(-6 * dt); p.x += (_o.x - p.x) * k; p.z += (_o.z - p.z) * k; p.y = G.world.surfaceAt(p.x, p.z, p.y);
     this.grounded = true; this.vel.set(_o.hx * this.vf, 0, _o.hz * this.vf); this.vy = 0;
     this.yaw += angDiff(this.yaw, Math.atan2(_o.hx, _o.hz)) * Math.min(1, 6 * dt); this.steer = 0; this.sync(dt);
   }

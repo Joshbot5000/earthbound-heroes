@@ -32,6 +32,7 @@ import { Gore } from './gore.js';
 import * as RIG from './rig.js';
 import { Missions } from './missions.js';
 import { installHud } from './hudfx.js';
+import { installHudV2 } from './touchui.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { FXAAPass } from 'three/examples/jsm/postprocessing/FXAAPass.js';
 import { N8AOPass } from 'n8ao';
@@ -102,7 +103,7 @@ async function boot() {
   addEventListener('resize', () => { pendingResize = true; }); addEventListener('orientationchange', () => setTimeout(() => { pendingResize = true; }, 200));
 
   G.audio = new Audio(); G.fx = new FX(scene); G.vfx = new VFX(scene); G.renderer = renderer; G.sky = new SkySystem(scene, renderer, mobile); G.world = new World(scene, q);
-  G.props = new Props(scene, q); G.ents = new Ents(q); G.wanted = new Wanted(); G.bases = new Bases(); G.nav = new Nav(scene); G.air = new Air(); G.events = new Events(); G.fauna = new Fauna(); G.throwables = new Throwables(); G.shop = new Shops(); G.settings = { assist: true }; try { Object.assign(G.settings, JSON.parse(localStorage.getItem('eh.settings')) || {}); } catch (e) { } G.gore = new Gore(); G.progress = new Progress(); G.missions = new Missions(); G.ui = new UI(); installHud(G.ui); G.player = new Player(HEROES); G.powers = new Powers(); G.weapons = new Weapons(); G.weapons.select(0);
+  G.props = new Props(scene, q); G.ents = new Ents(q); G.wanted = new Wanted(); G.bases = new Bases(); G.nav = new Nav(scene); G.air = new Air(); G.events = new Events(); G.fauna = new Fauna(); G.throwables = new Throwables(); G.shop = new Shops(); G.settings = { assist: true }; try { Object.assign(G.settings, JSON.parse(localStorage.getItem('eh.settings')) || {}); } catch (e) { } G.gore = new Gore(); G.progress = new Progress(); G.missions = new Missions(); G.ui = new UI(); installHud(G.ui); installHudV2(G.ui); G.player = new Player(HEROES); G.powers = new Powers(); G.weapons = new Weapons(); G.weapons.select(0);
   if (qs.get('t')) G.sky.timeOffset = +qs.get('t');
 
   G.setHero = i => { G.player.setHero(i); G.ui.setHero(HEROES[i], i); G.weapons && G.weapons.attachModel(G.weapons.current); };
@@ -140,6 +141,24 @@ async function boot() {
       const nc = Geo.nearestCity(lat, lon); if (city) G.ui.toast(`Welcome to ${city.name}`, 'Real streets and buildings from OpenStreetMap'); else if (nc.city && nc.km < 60) G.ui.toast(nc.km < Geo.cityRadiusKm(nc.city[3]) ? `Welcome to ${nc.city[0]}` : `${Math.round(nc.km)} km outside ${nc.city[0]}`, nc.city[4]);
       if (after) after(city); persist(); $('loading').style.opacity = 0; setTimeout(() => $('loading').style.display = 'none', 500);
     }, 60);
+  };
+  // fast travel inside the current city: a quick fade, then you stand on the street at the destination
+  G.fastTravel = (x, z, name) => {
+    if (G.wanted && G.wanted.level > 0) { G.ui.toast('Lose the police first', 'You cannot fast travel while wanted'); return; }
+    if (G.missions && G.missions.active) { G.ui.toast('Finish your contract first', 'Fast travel is off during a contract'); return; }
+    const fade = $('ftFade') || Object.assign(document.body.appendChild(document.createElement('div')), { id: 'ftFade' }); fade.style.cssText = 'position:fixed;inset:0;background:#05070c;opacity:0;transition:opacity .25s;pointer-events:none;z-index:60';
+    requestAnimationFrame(() => fade.style.opacity = 1); G.closeLocal();
+    setTimeout(() => {
+      const p = G.player; if (p.craft) p.exitCraft(true); if (p.car) p.exitCar(true);
+      G.world.loadAll(x, z);
+      const roofAt = (x2, z2) => { let y = Math.max(Geo.height(x2, z2), 0) + 0.2; G.world.forBoxes(x2 - 0.6, z2 - 0.6, x2 + 0.6, z2 + 0.6, b => { if (b.maxy > y - 2) y = Math.max(y, b.maxy + 0.2); }); return y; };
+      let tx = x, tz = z, y = roofAt(x, z), ok = y < 4 && Geo.height(x, z) > -0.5;
+      // never inside a building or in the river: spiral out to the nearest open street
+      for (let r = 6; !ok && r < 320; r += 6) for (let a = 0; a < 16 && !ok; a++) { const xx = x + Math.sin(a / 16 * 6.283) * r, zz = z + Math.cos(a / 16 * 6.283) * r, yy = roofAt(xx, zz); if (yy < 4 && Geo.height(xx, zz) > -0.5 && (!City.inside(xx, zz) || City.maskAt(xx, zz) !== 0)) { tx = xx; tz = zz; y = yy; ok = true; } }
+      p.teleport(tx, tz, G.world.groundAt ? Math.max(y, G.world.groundAt(tx, tz)) : y); p.camYaw = Math.atan2(x - tx, z - tz) || p.camYaw;
+      if (G.nav) G.nav.clear(); G.ui.toast('Fast travelled', name || 'Dropped pin', { col: '#5ac8ff' }); G.audio.ping && G.audio.ping(p.pos);
+      setTimeout(() => { fade.style.opacity = 0; }, 120); persist();
+    }, 280);
   };
   const setState = s => { G.state = s; $('shop').classList.toggle('on', s === 'shop'); $('hud').classList.toggle('on', s === 'play'); $('title').classList.toggle('on', s === 'title'); $('mapScreen').classList.toggle('on', s === 'map'); $('pause').classList.toggle('on', s === 'pause'); $('lmap').classList.toggle('on', s === 'lmap'); $('arsenal').classList.toggle('on', s === 'arsenal'); if (s !== 'perks') { const pk = document.getElementById('hxPerks'); if (pk) pk.classList.remove('on'); } if (s !== 'play' && document.pointerLockElement) document.exitPointerLock(); };
   G.setState = setState;

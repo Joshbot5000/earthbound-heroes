@@ -6,6 +6,7 @@ import { HEROES } from './powers.js';
 import { City } from './city.js';
 import { Landmarks } from './landmarks.js';
 import { WEAPONS, BY_ID, DEFAULT_LOADOUT } from './weapons.js';
+import { dragLook } from './touchui.js';
 
 const $ = id => document.getElementById(id);
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'dn', ArrowDown: 'dn', KeyA: 'lf', ArrowLeft: 'lf', KeyD: 'rt', ArrowRight: 'rt', Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint',
@@ -109,7 +110,7 @@ export class UI {
       addEventListener('pointerup', e => stickEnd(e.pointerId), true); addEventListener('pointercancel', e => stickEnd(e.pointerId), true);
     }
     const hold = (el, k) => { el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('dn'); press(k, true); el.setPointerCapture(e.pointerId); }); const up = () => { el.classList.remove('dn'); press(k, false); }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); };
-    hold($('t-jump'), 'jump'); hold($('t-trav'), 'traverse'); hold($('t-atk'), 'melee'); hold($('t-dodge'), 'dodge'); hold($('t-use'), 'interact'); hold($('t-fire'), 'attack'); hold($('t-boost'), 'sprint'); hold($('t-msl'), 'p1'); hold($('t-flare'), 'p2'); hold($('t-view'), 'melee');
+    dragLook($('t-fire')); dragLook($('t-atk')); hold($('t-jump'), 'jump'); hold($('t-trav'), 'traverse'); hold($('t-atk'), 'melee'); hold($('t-dodge'), 'dodge'); hold($('t-use'), 'interact'); hold($('t-fire'), 'attack'); hold($('t-boost'), 'sprint'); hold($('t-msl'), 'p1'); hold($('t-flare'), 'p2'); hold($('t-view'), 'melee');
     $('t-aim').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.touchAim = !this.touchAim; $('t-aim').classList.toggle('on', this.touchAim); press('aim', this.touchAim); });
     { const b = $('t-throw'); let tm = null; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('dn'); tm = setTimeout(() => { tm = null; G.throwables.cycle(); }, 450); });
       b.addEventListener('pointerup', () => { b.classList.remove('dn'); if (tm) { clearTimeout(tm); tm = null; press('throw', true); press('throw', false); } }); b.addEventListener('pointercancel', () => { b.classList.remove('dn'); if (tm) clearTimeout(tm); tm = null; }); }
@@ -137,7 +138,7 @@ export class UI {
   }
   setHero(h, i) {
     document.documentElement.style.setProperty('--hero', h.color);
-    $('heroName').innerHTML = `${h.name}<span>${h.traverse}</span>`; $('t-trav').textContent = h.traverse.split(' ').pop().toUpperCase();
+    $('heroName').innerHTML = `${h.name}<span>${h.traverse}</span>`; this.btnLabel ? this.btnLabel('t-trav', h.traverse.split(' ').pop().toUpperCase()) : $('t-trav').textContent = h.traverse.split(' ').pop().toUpperCase();
     h.powers.forEach((p, k) => { this.pw[k].children[1].textContent = p.icon; this.pw[k].children[2].textContent = p.name; });
     document.querySelectorAll('.hero').forEach((b, k) => b.classList.toggle('sel', k === i));
   }
@@ -148,7 +149,7 @@ export class UI {
   weaponChanged() {
     const W = G.weapons; if (!W) return; const w = W.current; $('wname').textContent = w ? w.name : 'Fists';
     this.slotBtns.forEach((b, i) => { const id = i ? W.loadout[i - 1] : null; b.innerHTML = `${i}<br>${id ? BY_ID[id].name.split(' ')[0].slice(0, 6) : 'Fists'}`; b.classList.toggle('on', i === W.slot); });
-    $('t-fire').style.display = w ? 'grid' : 'none'; $('t-aim').style.display = w ? 'grid' : 'none'; $('t-wpn').textContent = w ? w.name.split(' ')[0].slice(0, 5).toUpperCase() : 'GUN';
+    $('t-fire').style.display = w ? 'grid' : 'none'; $('t-aim').style.display = w ? 'grid' : 'none'; this.wpnBtn ? this.wpnBtn(w ? w.name.split(' ')[0].slice(0, 7).toUpperCase() : 'FISTS', null) : 0; this.layoutTouch && this.layoutTouch(true);
   }
   hitmarker(kill, head) { const h = $('hitm'); h.classList.toggle('kill', !!kill); h.style.opacity = 1; clearTimeout(this.hmT); this.hmT = setTimeout(() => h.style.opacity = 0, kill ? 260 : 120); G.audio.hitmark && G.audio.hitmark(kill); }
   killfeed(n, head) { const d = document.createElement('div'); d.className = 'glass'; d.innerHTML = `${n.kind === 'cop' ? 'Officer down' : n.kind === 'thug' ? (n.heavy ? '<b>Syndicate heavy</b> down' : '<b>Syndicate</b> down') : 'Civilian down'}${head ? ' · headshot' : ''}`; const f = $('feed'); f.prepend(d); while (f.children.length > 4) f.lastChild.remove(); setTimeout(() => d.remove(), 3500); }
@@ -223,17 +224,18 @@ export class UI {
       $('scope').style.display = 'none'; $('scopeC').style.display = scoped ? 'block' : 'none'; if (scoped) this.scope(cw); $('cross').style.display = cw ? 'none' : ''; const xh = $('xhair'); xh.style.display = cw && !scoped ? 'block' : 'none';
       if (cw) { const g = 4 + (cw.spread[0] * (1 - W.aimK) + cw.spread[1] * W.aimK + W.bloom * 0.03) * 380; const [a, b2, c2, d2] = xh.children; a.style.top = (-g - 9) + 'px'; b2.style.top = g + 'px'; c2.style.left = (-g - 9) + 'px'; d2.style.left = g + 'px'; }
       $('wpn').style.display = cw ? 'block' : 'none';
+      if (cw && this.touch && this.wpnBtn && this.tAcc >= 0.15) this.wpnBtn(cw.name.split(' ')[0].slice(0, 7).toUpperCase(), W.reloadT > 0 ? '…' : W.ammo[cw.id]);
       if (cw) { $('wammo').innerHTML = W.reloadT > 0 ? 'Reloading' : `${W.ammo[cw.id]}<small> / ${cw.mag}</small>`; $('wrl').style.width = (W.reloadT > 0 ? (1 - W.reloadT / cw.reload) * 100 : cw.charge ? Math.min(1, W.chargeT / cw.charge) * 100 : 0) + '%'; }
     }
     if (G.events) $('cash').textContent = '$' + Math.round(G.events.cash).toLocaleString();
     $('hp').firstChild.style.width = clamp(p.hp, 0, 100) + '%'; $('ar').style.display = p.armor > 0 ? 'block' : 'none'; $('ar').firstChild.style.width = clamp(p.armor, 0, 100) + '%'; $('en').firstChild.style.width = p.energy + '%';
     p.hero.powers.forEach((d, i) => { const c = G.powers.cd[i]; this.pw[i].lastChild.style.height = (c > 0 ? c / d.cd * 100 : p.energy < d.cost ? 100 : 0) + '%'; });
     if (p.mode === 'air') this.flightHud();
-    if (this.tAcc >= 0.2 && G.throwables) { const l = G.throwables.label(); if ($('t-throw').textContent !== l) $('t-throw').textContent = l; $('thr').textContent = l + '  G'; }
+    if (this.tAcc >= 0.2 && G.throwables) { const l = G.throwables.label(); this.btnLabel ? this.btnLabel('t-throw', l) : 0; $('thr').textContent = l + '  G'; }
     if (this.tAcc < 0.2) return; this.tAcc = 0;
     const st = $('stars'); for (let i = 0; i < 6; i++) st.children[i].className = i < w.level ? (i === 5 ? 'on six' : 'on') : ''; st.className = w.state === 'search' ? 'search' : ''; st.style.display = w.level ? 'flex' : 'none';
     const air = p.mode === 'air', car = p.mode === 'car'; document.body.classList.toggle('flying', air && !!p.craft); $('speedo').style.display = car || air ? 'block' : 'none'; if (car) $('speedo').firstChild.textContent = Math.round(Math.abs(p.car.vf) * 3.6); else if (air && p.craft) $('speedo').firstChild.textContent = Math.round(p.craft.speed * 3.6) + ' · ' + Math.round(p.craft.pos.y - G.world.groundAt(p.craft.pos.x, p.craft.pos.z)) + 'm';
-    const job = p.mode === 'foot' && G.missions && !G.missions.active && G.missions.near(p.pos), shop = !job && p.mode === 'foot' && G.shop && G.shop.near(p.pos), plane = p.mode === 'foot' && G.air && G.air.nearest(p.pos, 9), near = !car && !air && (job || shop || plane || p.nearestCar()), pr = $('prompt'); $('t-use').style.display = (near || car || air) ? 'grid' : 'none'; $('t-use').textContent = car || air ? 'EXIT' : job ? 'START' : shop ? 'SHOP' : plane ? 'FLY' : 'CAR';
+    const job = p.mode === 'foot' && G.missions && !G.missions.active && G.missions.near(p.pos), shop = !job && p.mode === 'foot' && G.shop && G.shop.near(p.pos), plane = p.mode === 'foot' && G.air && G.air.nearest(p.pos, 9), near = !car && !air && (job || shop || plane || p.nearestCar()), pr = $('prompt'); $('t-use').style.display = (near || car || air) ? 'grid' : 'none'; this.btnLabel('t-use', car || air ? 'EXIT' : job ? 'START' : shop ? 'SHOP' : plane ? 'FLY' : 'CAR'); this.layoutTouch && this.layoutTouch();
     pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out    V · Cockpit view    Shift · Boost' + (p.craft && p.craft.T.cannon ? '    Q · Missile    R · Flares' : '')             : car ? 'F · Leave car    E · Leap out' : job ? `F · Start ${job.kind.toUpperCase()} contract` : shop ? `F · Enter ${shop.kind === 'gun' ? 'gun' : 'clothes'} shop` : plane ? 'F · Steal aircraft' : 'F · Drive';
     const lat = Geo.toLat(p.pos.z), lon = Geo.toLon(p.pos.x), nc = Geo.nearestCity(lat, lon), c = nc.city, sea = Geo.land(lat, lon) < 0.5;
     const inCity = c && nc.km < Geo.cityRadiusKm(c[3]);
@@ -344,15 +346,25 @@ export class UI {
       cv.addEventListener('pointerdown', e => { L.down = [e.clientX, e.clientY]; L.moved = 0; }, true);
       cv.addEventListener('pointermove', e => { if (L.down) L.moved = Math.max(L.moved, Math.hypot(e.clientX - L.down[0], e.clientY - L.down[1])); }, true);
       const up = e => { L.ptr.delete(e.pointerId); if (e.type === 'pointerup' && L.down && L.moved < 8 && L.ptr.size === 0) { const r = cv.getBoundingClientRect(), p = G.player, wx = p.pos.x + L.ox + (e.clientX - r.left - r.width / 2) / L.k, wz = p.pos.z + L.oz + (e.clientY - r.top - r.height / 2) / L.k;
-        const t = G.nav.target; if (t && Math.hypot(t.x - wx, t.z - wz) * L.k < 18) { G.nav.clear(); G.ui.toast('Route cleared'); } else { const lm = Landmarks.within(wx, wz, 30 / L.k + 20)[0]; G.nav.set(lm ? lm.x : wx, lm ? lm.z : wz, lm ? lm.name : null); } } L.down = null; };
+        const t = G.nav.target; if (t && Math.hypot(t.x - wx, t.z - wz) * L.k < 18) { G.nav.clear(); G.ui.toast('Route cleared'); this.lmInfo(); } else { const lm = Landmarks.within(wx, wz, 30 / L.k + 20)[0]; G.nav.set(lm ? lm.x : wx, lm ? lm.z : wz, lm ? lm.name : null); this.lmInfo(); } } L.down = null; };
       cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
       cv.addEventListener('wheel', e => { zoom(Math.exp(-e.deltaY * 0.0015)); e.preventDefault(); }, { passive: false });
       $('lm-in').onclick = () => zoom(1.6); $('lm-out').onclick = () => zoom(1 / 1.6); $('lm-me').onclick = () => { L.ox = L.oz = 0; };
+      $('lmi-ft').onclick = () => { const t = G.nav.target; if (t) G.fastTravel(t.x, t.z, t.name); }; $('lmi-clr').onclick = () => { G.nav.clear(); this.lmInfo(); };
+      $('lm-places').onclick = () => { const P = $('lmPlaces'); if (P.classList.toggle('on')) this.placesList(); };
+      $('lmPlaces').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('lmPlaces').classList.remove('on'); G.fastTravel(+b.dataset.x, +b.dataset.z, b.dataset.n); };
       $('lm-air').onclick = () => { const na = G.air.nearestAirport(G.player.pos.x, G.player.pos.z); if (!na) return; G.closeLocal(); G.air.goto(na.a); }; $('lm-close').onclick = () => G.closeLocal(); $('lm-world').onclick = () => { G.closeLocal(); G.openMap(); };
     }
     const p = G.player, lat = Geo.toLat(p.pos.z), lon = Geo.toLon(p.pos.x);
+    $('lmPlaces').classList.remove('on'); this.lmInfo();
     $('lm-name').textContent = $('place').textContent; $('lm-sub').textContent = `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(4)}°${lon >= 0 ? 'E' : 'W'} · ${G.sky.localTime(lon)} local`;
   }
+  // the panel under a chosen destination: its distance, fast travel and clear
+  lmInfo() { const t = G.nav && G.nav.target, el = $('lmInfo'); el.classList.toggle('on', !!t); if (!t) return; const d = Math.hypot(t.x - G.player.pos.x, t.z - G.player.pos.z);
+    $('lmi-t').textContent = t.name || 'Dropped pin'; $('lmi-s').textContent = `${d > 950 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'} away · route shown on your minimap`; }
+  placesList() { const p = G.player.pos, L = Landmarks.within(p.x, p.z, 40000).map(l => ({ ...l, d: Math.hypot(l.x - p.x, l.z - p.z) })).sort((a, b) => a.d - b.d).slice(0, 40);
+    const air = G.air && G.air.nearestAirport(p.x, p.z), fmt = d => d > 950 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m', esc = t => t.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+    $('lmPlaces').innerHTML = '<h4>FAST TRAVEL</h4>' + L.map(l => `<button data-x="${l.x}" data-z="${l.z}" data-n="${esc(l.name)}">${esc(l.name)}<span>${fmt(l.d)}</span></button>`).join('') + (air && air.d < 60000 ? `<button data-x="${air.x}" data-z="${air.z}" data-n="${esc(air.name)}">✈ ${esc(air.name)}<span>${fmt(air.d)}</span></button>` : '') + (L.length ? '' : '<h4>No landmarks nearby · tap the map to pick a spot</h4>'); }
   // redraw only when the view changes (or twice a second for moving dots): zoomed-out maps are expensive to paint
   drawLocal() { const L = this.lm, cv = $('lmapC'), x = cv.getContext('2d'), p = G.player, key = [L.k, L.ox, L.oz, cv.width, G.nav.target ? G.nav.target.x : 0].join(','), now = performance.now(); if (key === L.key && now - (L.at || 0) < 500) return; L.key = key; L.at = now; x.setTransform(L.d, 0, 0, L.d, 0, 0); this.paint(x, cv.width / L.d, cv.height / L.d, p.pos.x + L.ox, p.pos.z + L.oz, L.k, false); }
 }
