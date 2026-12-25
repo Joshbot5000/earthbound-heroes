@@ -13,7 +13,7 @@ const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'dn', ArrowDown: 'dn', KeyA: 'lf
   KeyE: 'traverse', KeyQ: 'p1', KeyR: 'p2', KeyX: 'p3', KeyC: 'dodge', KeyF: 'interact', Enter: 'interact', KeyV: 'melee', KeyT: 'reload', KeyG: 'throw', KeyB: 'tcycle', KeyZ: 'aimToggle' };
 const SLOTKEYS = { Digit0: 0, Backquote: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5 };
 const HELP = [['Throw grenade / Molotov', 'G throw · B switch · THROW (hold to switch)'], ['Shops', 'Walk to a gun or clothes shop door · F'], ['Fly (jets, helicopters)', 'Space / C throttle or climb · stick back to climb, hold for a loop · hold left/right to barrel roll · FIRE guns · Q lock-on missile · Shift BOOST · R flares · V cockpit · F bail out'], ['Move', 'W A S D · left stick'], ['Look', 'Mouse · drag right side'], ['Jump / double jump', 'Space · JUMP'], ['Sprint', 'Shift · push stick fully'],
-  ['Swing / traverse (hold)', 'E · HOLD'], ['Change direction mid-swing', 'Steer hard, or tap E again'], ['Swing jump', 'Space while swinging'], ['Web wings (Vesper)', 'Hold Space while falling'],
+  ['Swing / traverse (hold)', 'E · HOLD'], ['Change direction mid-swing', 'Steer, or let go and press E again'], ['Swing jump', 'Space while swinging'], ['Web wings (Vesper)', 'Hold Space while falling'],
   ['Fire', 'Left mouse · FIRE'], ['Aim / scope', 'Right-click or Z to toggle aim on/off (Ctrl+click on Mac) · first person · scroll = zoom · hold Shift = hold breath · use the drop marks for range'], ['Choose weapon', '1–5, 0 fists, scroll · GUN'], ['Reload', 'T (automatic when empty)'], ['Melee', 'V · HIT'], ['Arsenal', 'Tab · hold GUN'],
   ['Dodge', 'C · DODGE'], ['Powers', 'Q · R · X'], ['Enter / leave car', 'F · CAR'], ['Wall-run / climb', 'Run or jump into a wall and keep pushing'], ['Switch hero', 'Z · ⇄'], ['World map', 'M · 🌍'], ['Where am I (local map)', 'N · tap the minimap'], ['Pause', 'Esc · Ⅱ']];
 
@@ -61,7 +61,8 @@ export class UI {
     addEventListener('mouseup', e => { if (e.button === 0) press('attack', false); });
     addEventListener('blur', () => press('attack', false));
     addEventListener('pointerup', e => { if (!this.touchEvents && e.pointerId === this.lookId) this.lookId = -1; if (e.pointerType !== 'touch') { this.drag = false; } });
-    addEventListener('wheel', e => { if (G.state === 'play' && G.weapons && G.player && G.player.fps && G.weapons.current && G.weapons.current.zooms) { const now = performance.now(); if (Math.abs(e.deltaY) > 4 && now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.zoomStep(e.deltaY > 0 ? -1 : 1); } return; } if (G.state === 'play' && G.weapons && Math.abs(e.deltaY) > 4) { const now = performance.now(); if (now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.cycle(e.deltaY > 0 ? 1 : -1); } } }, { passive: true });
+    addEventListener('wheel', e => { if (e.ctrlKey && G.state === 'play' && G.weapons && G.weapons.current && G.weapons.current.zooms) { e.preventDefault(); G.weapons.zoomBy(Math.exp(-e.deltaY * 0.01)); return; }   // trackpad pinch
+    if (G.state === 'play' && G.weapons && G.player && G.player.fps && G.weapons.current && G.weapons.current.zooms) { const now = performance.now(); if (Math.abs(e.deltaY) > 4 && now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.zoomStep(e.deltaY > 0 ? -1 : 1); } return; } if (G.state === 'play' && G.weapons && Math.abs(e.deltaY) > 4) { const now = performance.now(); if (now - (this.wheelT || 0) > 120) { this.wheelT = now; G.weapons.cycle(e.deltaY > 0 ? 1 : -1); } } }, { passive: false });
     addEventListener('pointercancel', e => { if (!this.touchEvents && e.pointerId === this.lookId) this.lookId = -1; });
     addEventListener('pointermove', e => {
       if (G.state !== 'play') return;
@@ -73,7 +74,9 @@ export class UI {
     // so it works wherever your thumb lands; it rests visibly at bottom-left
     const st = $('stick'), nub = st.firstElementChild;
     const stickStart = (id, x, y, target) => {
-      if (G.state !== 'play' || this.stick.id !== -1 || x > innerWidth * 0.5 || y < 70 || (target && target.closest && target.closest('button'))) return false;
+      // looking down a zoom scope the whole screen is for looking and pinch-zooming, so the stick stays away
+      const W = G.weapons, scoped = W && W.current && W.current.zooms && W.aimK > 0.5;
+      if (G.state !== 'play' || scoped || this.stick.id !== -1 || x > innerWidth * 0.5 || y < 70 || (target && target.closest && target.closest('button'))) return false;
       this.stick.id = id; this.sx = x; this.sy = y; st.classList.add('on'); st.style.left = x + 'px'; st.style.top = y + 'px'; return true;
     };
     const stickMove = (id, x, y) => { if (id !== this.stick.id) return; let dx = (x - this.sx) / 52, dy = (y - this.sy) / 52; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } this.stick.x = dx; this.stick.y = dy; nub.style.transform = `translate(${dx * 38}px,${dy * 38}px)`; };
@@ -90,6 +93,8 @@ export class UI {
           const id = 't' + t.identifier;
           if (stickStart(id, t.clientX, t.clientY, el)) { used = true; continue; }
           if (this.lookId === -1) { this.lookId = id; this.lx = t.clientX; this.ly = t.clientY; used = true; }
+          // a second finger on the open screen while scoped: pinch to zoom the sight
+          else if (this.pinchId === undefined || this.pinchId === -1) { this.pinchId = id; this.px = t.clientX; this.py = t.clientY; this.pinchD = 0; used = true; }
         }
         if (used && e.cancelable) e.preventDefault();   // stop Safari treating the drag as scroll or zoom
       }, { passive: false, capture: true });
@@ -98,11 +103,18 @@ export class UI {
         for (const t of e.changedTouches) {
           const id = 't' + t.identifier;
           if (id === this.stick.id) { stickMove(id, t.clientX, t.clientY); used = true; }
-          else if (id === this.lookId) { G.input.lookX += (t.clientX - this.lx) * 0.0052; G.input.lookY += (t.clientY - this.ly) * 0.0042; this.lx = t.clientX; this.ly = t.clientY; used = true; }
+          else if (id === this.lookId) { if (this.pinchId === -1 || this.pinchId === undefined) { G.input.lookX += (t.clientX - this.lx) * 0.0052; G.input.lookY += (t.clientY - this.ly) * 0.0042; } this.lx = t.clientX; this.ly = t.clientY; used = true; }
+          else if (id === this.pinchId) { this.px = t.clientX; this.py = t.clientY; used = true; }
+        }
+        // two fingers: spread to zoom in, pinch to zoom out (scoped weapons); the view holds still meanwhile
+        if (this.pinchId !== -1 && this.pinchId !== undefined && this.lookId !== -1) {
+          const d = Math.hypot(this.px - this.lx, this.py - this.ly);
+          if (this.pinchD > 0 && G.weapons && G.weapons.zoomBy) G.weapons.zoomBy(d / this.pinchD);
+          this.pinchD = d;
         }
         if (used && e.cancelable) e.preventDefault();
       }, { passive: false, capture: true });
-      const tEnd = e => { for (const t of e.changedTouches) { const id = 't' + t.identifier; stickEnd(id); if (id === this.lookId) this.lookId = -1; } };
+      const tEnd = e => { for (const t of e.changedTouches) { const id = 't' + t.identifier; stickEnd(id); if (id === this.lookId) { this.lookId = -1; if (this.pinchId !== -1 && this.pinchId !== undefined) { this.lookId = this.pinchId; this.lx = this.px; this.ly = this.py; this.pinchId = -1; } } else if (id === this.pinchId) this.pinchId = -1; } };
       addEventListener('touchend', tEnd, { capture: true }); addEventListener('touchcancel', tEnd, { capture: true });
     } else if (window.PointerEvent) {
       addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && stickStart(e.pointerId, e.clientX, e.clientY, e.target)) { e.__stick = true; e.preventDefault(); } }, true);
@@ -110,7 +122,7 @@ export class UI {
       addEventListener('pointerup', e => stickEnd(e.pointerId), true); addEventListener('pointercancel', e => stickEnd(e.pointerId), true);
     }
     const hold = (el, k) => { el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('dn'); press(k, true); el.setPointerCapture(e.pointerId); }); const up = () => { el.classList.remove('dn'); press(k, false); }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); };
-    dragLook($('t-fire')); dragLook($('t-atk')); hold($('t-jump'), 'jump'); hold($('t-trav'), 'traverse'); hold($('t-atk'), 'melee'); hold($('t-dodge'), 'dodge'); hold($('t-use'), 'interact'); hold($('t-fire'), 'attack'); hold($('t-boost'), 'sprint'); hold($('t-msl'), 'p1'); hold($('t-flare'), 'p2'); hold($('t-view'), 'melee');
+    dragLook($('t-fire')); dragLook($('t-atk')); hold($('t-jump'), 'jump'); hold($('t-trav'), 'traverse'); hold($('t-atk'), 'melee'); hold($('t-dodge'), 'dodge'); hold($('t-use'), 'interact'); hold($('t-fire'), 'attack'); hold($('t-boost'), 'sprint'); hold($('t-msl'), 'p1'); hold($('t-flare'), 'p2'); if ($('t-roll')) hold($('t-roll'), 'p3'); hold($('t-view'), 'melee');
     $('t-aim').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.touchAim = !this.touchAim; $('t-aim').classList.toggle('on', this.touchAim); press('aim', this.touchAim); });
     { const b = $('t-throw'); let tm = null; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('dn'); tm = setTimeout(() => { tm = null; G.throwables.cycle(); }, 450); });
       b.addEventListener('pointerup', () => { b.classList.remove('dn'); if (tm) { clearTimeout(tm); tm = null; press('throw', true); press('throw', false); } }); b.addEventListener('pointercancel', () => { b.classList.remove('dn'); if (tm) clearTimeout(tm); tm = null; }); }
@@ -194,7 +206,7 @@ export class UI {
     // read-outs under the lens
     const by = cy + R * 0.62; x.textAlign = 'center'; x.font = '800 15px ui-monospace, monospace'; x.fillStyle = W.scopeTarget ? '#ff6a5a' : 'rgba(180,255,200,0.95)'; x.shadowColor = '#000'; x.shadowBlur = 4;
     x.fillText(rng ? `RNG ${Math.round(rng)} m` + (W.scopeTarget ? '  ·  TARGET' : '') : 'RNG ----', cx, by);
-    x.font = '700 11px ui-monospace, monospace'; x.fillStyle = 'rgba(220,240,230,0.85)'; x.fillText(`${W.zoomLvl || w.zoom}×  ·  ZERO 100 m  ·  scroll to zoom`, cx, by + 18);
+    x.font = '700 11px ui-monospace, monospace'; x.fillStyle = 'rgba(220,240,230,0.85)'; x.fillText(`${W.zoomLvl || w.zoom}×  ·  ZERO 100 m  ·  ${this.touch ? 'pinch' : 'scroll'} to zoom`, cx, by + 18);
     const bw = 120; x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(cx - bw / 2, by + 30, bw, 5); x.fillStyle = W.steady ? '#7dffb0' : W.breath < 0.25 ? '#ff6a5a' : 'rgba(200,230,255,.8)'; x.fillRect(cx - bw / 2, by + 30, bw * (W.breath ?? 1), 5);
     x.fillText(W.steady ? 'HOLDING BREATH' : 'SHIFT · HOLD BREATH', cx, by + 46);
     if (W.reloadT > 0) { x.font = '800 14px system-ui'; x.fillStyle = '#ffd24a'; x.fillText('RELOADING', cx, cy - R * 0.55); } else { x.font = '700 12px ui-monospace, monospace'; x.fillStyle = 'rgba(220,240,230,.8)'; x.textAlign = 'left'; x.fillText(`${W.ammo[w.id]} / ${w.mag}`, cx - R * 0.55, cy - R * 0.5); }
@@ -236,7 +248,7 @@ export class UI {
     const st = $('stars'); for (let i = 0; i < 6; i++) st.children[i].className = i < w.level ? (i === 5 ? 'on six' : 'on') : ''; st.className = w.state === 'search' ? 'search' : ''; st.style.display = w.level ? 'flex' : 'none';
     const air = p.mode === 'air', car = p.mode === 'car'; document.body.classList.toggle('flying', air && !!p.craft); $('speedo').style.display = car || air ? 'block' : 'none'; if (car) $('speedo').firstChild.textContent = Math.round(Math.abs(p.car.vf) * 3.6); else if (air && p.craft) $('speedo').firstChild.textContent = Math.round(p.craft.speed * 3.6) + ' · ' + Math.round(p.craft.pos.y - G.world.groundAt(p.craft.pos.x, p.craft.pos.z)) + 'm';
     const job = p.mode === 'foot' && G.missions && !G.missions.active && G.missions.near(p.pos), shop = !job && p.mode === 'foot' && G.shop && G.shop.near(p.pos), plane = p.mode === 'foot' && G.air && G.air.nearest(p.pos, 9), near = !car && !air && (job || shop || plane || p.nearestCar()), pr = $('prompt'); $('t-use').style.display = (near || car || air) ? 'grid' : 'none'; this.btnLabel('t-use', car || air ? 'EXIT' : job ? 'START' : shop ? 'SHOP' : plane ? 'FLY' : 'CAR'); this.layoutTouch && this.layoutTouch();
-    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out    V · Cockpit view    Shift · Boost' + (p.craft && p.craft.T.cannon ? '    Q · Missile    R · Flares' : '')             : car ? 'F · Leave car    E · Leap out' : job ? `F · Start ${job.kind.toUpperCase()} contract` : shop ? `F · Enter ${shop.kind === 'gun' ? 'gun' : 'clothes'} shop` : plane ? 'F · Steal aircraft' : 'F · Drive';
+    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out    V · Cockpit view    Shift · Boost' + (p.craft && p.craft.T.cannon ? '    Q · Missile mode (lock, then click)    R · Flares' : '') + '    X · Barrel roll'             : car ? 'F · Leave car    E · Leap out' : job ? `F · Start ${job.kind.toUpperCase()} contract` : shop ? `F · Enter ${shop.kind === 'gun' ? 'gun' : 'clothes'} shop` : plane ? 'F · Steal aircraft' : 'F · Drive';
     const lat = Geo.toLat(p.pos.z), lon = Geo.toLon(p.pos.x), nc = Geo.nearestCity(lat, lon), c = nc.city, sea = Geo.land(lat, lon) < 0.5;
     const inCity = c && nc.km < Geo.cityRadiusKm(c[3]);
     const real = City.inside(p.pos.x, p.pos.z), street = real ? City.roadName(p.pos.x, p.pos.z) : '', lm = Landmarks.nearest(p.pos.x, p.pos.z, 160);
@@ -265,12 +277,43 @@ export class UI {
     const bar = (yy, k, col, label) => { x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(bx - 90, yy, 180, 7); x.fillStyle = col; x.fillRect(bx - 90, yy, 180 * clamp(k, 0, 1), 7); x.font = '700 10px system-ui'; x.textAlign = 'right'; x.fillText(label, bx - 96, yy + 7); };
     bar(H * 0.62 + 30, c.fuel, c.boosting ? '#ffb040' : 'rgba(255,170,60,.85)', 'BOOST'); bar(H * 0.62 + 44, c.hp / c.T.hp, c.hp < c.T.hp * 0.3 ? '#ff4040' : green, 'HULL');
     // missile lock box on the target, and arrows to every enemy aircraft
-    for (const e of G.air.foes) { if (e.dead) continue; const s = proj(e.pos), dist = Math.round(e.pos.distanceTo(c.pos)); if (s && s[0] > 0 && s[0] < W && s[1] > 0 && s[1] < H) { x.strokeStyle = e === c.lock ? '#ff4040' : 'rgba(255,90,90,.85)'; x.lineWidth = e === c.lock ? 3 : 1.5; const r = e === c.lock ? 22 : 14; x.strokeRect(s[0] - r, s[1] - r, r * 2, r * 2); x.fillStyle = x.strokeStyle; x.font = '700 11px system-ui'; x.textAlign = 'center'; x.fillText(dist + ' m', s[0], s[1] + r + 13); if (e === c.lock) x.fillText('LOCK', s[0], s[1] - r - 5); }
+    // gun pipper: where to put the sight so the rounds meet the target nearest the nose
+    if (!c.mslMode && c.gunTgt) { const gt = c.gunTgt, dd = gt.pos.distanceTo(c.pos), lead = proj(gt.pos.clone().addScaledVector(gt.vel || new THREE.Vector3(), dd / 1000)); if (lead) { x.strokeStyle = '#ffe060'; x.lineWidth = 2; x.beginPath(); x.arc(lead[0], lead[1], 9, 0, 7); x.stroke(); x.beginPath(); x.arc(lead[0], lead[1], 1.8, 0, 7); x.fillStyle = '#ffe060'; x.fill(); } }
+    // missile seeker: the circle the target must sit in, a growing ring while it locks, a red box once locked
+    if (c.mslMode) { const sc = proj(c.pos.clone().addScaledVector(f, 600)), rr = H * 0.5 / Math.tan(cam.fov * Math.PI / 360) * Math.tan(G.settings && G.settings.assist === false ? 0.065 : 0.1);
+      if (sc) { x.strokeStyle = c.lock ? '#ff4040' : 'rgba(255,255,255,.85)'; x.lineWidth = 2; x.setLineDash(c.lock ? [] : [6, 5]); x.beginPath(); x.arc(sc[0], sc[1], rr, 0, 7); x.stroke(); x.setLineDash([]); }
+      const tg = c.lock || c.seek; if (tg) { const s2 = proj(tg.pos); if (s2) { const R2 = c.lock ? 20 : 15; x.strokeStyle = c.lock ? '#ff3030' : '#ffd040'; x.lineWidth = c.lock ? 3 : 2; x.beginPath(); x.moveTo(s2[0], s2[1] - R2); x.lineTo(s2[0] + R2, s2[1]); x.lineTo(s2[0], s2[1] + R2); x.lineTo(s2[0] - R2, s2[1]); x.closePath(); x.stroke();
+        if (!c.lock && c.lockK > 0) { x.beginPath(); x.arc(s2[0], s2[1], R2 + 7, -Math.PI / 2, -Math.PI / 2 + c.lockK * Math.PI * 2); x.stroke(); }
+        x.fillStyle = x.strokeStyle; x.font = '800 12px system-ui'; x.textAlign = 'center'; x.fillText(c.lock ? 'LOCKED · FIRE' : c.lockK > 0 ? 'LOCKING' : '', s2[0], s2[1] - R2 - 8); } }
+      x.font = '800 13px system-ui'; x.textAlign = 'center'; x.fillStyle = c.lock ? '#ff5050' : '#fff'; x.fillText(c.lock ? 'MSL  LOCKED' : c.seek ? 'MSL  SEEKING' : 'MSL  NO TARGET', W / 2, H * 0.18); }
+    for (const e of G.air.foes) { if (e.dead) continue; const s = proj(e.pos), dist = Math.round(e.pos.distanceTo(c.pos)); if (s && s[0] > 0 && s[0] < W && s[1] > 0 && s[1] < H) { x.strokeStyle = 'rgba(255,90,90,.85)'; x.lineWidth = 1.5; const r = 14; x.strokeRect(s[0] - r, s[1] - r, r * 2, r * 2); x.fillStyle = x.strokeStyle; x.font = '700 11px system-ui'; x.textAlign = 'center'; x.fillText(dist + ' m', s[0], s[1] + r + 13); }
       else { const v = e.pos.clone().applyMatrix4(cam.matrixWorldInverse), ang = Math.atan2(-v.y, v.x), rr = Math.min(W, H) * 0.42; x.save(); x.translate(W / 2 + Math.cos(ang) * rr, H / 2 + Math.sin(ang) * rr); x.rotate(ang); x.fillStyle = '#ff5050'; x.beginPath(); x.moveTo(14, 0); x.lineTo(-6, -9); x.lineTo(-6, 9); x.fill(); x.restore(); } }
-    if (G.air.warnT > 0 && (G.realTime || G.time) % 0.4 < 0.25) { x.fillStyle = '#ff3030'; x.font = '900 22px system-ui'; x.textAlign = 'center'; x.fillText('MISSILE', W / 2, H * 0.24); }
+    // incoming missiles: a flashing warning, the range of the closest, and an arrow at the screen edge for each one
+    { let near = 1e9; for (const m of G.air.missiles) { if (m.decoy || m.lost) continue; const dd = m.pos.distanceTo(c.pos); near = Math.min(near, dd); const v = m.pos.clone().applyMatrix4(cam.matrixWorldInverse), ang = Math.atan2(-v.y, v.x), rr = Math.min(W, H) * 0.36; x.save(); x.translate(W / 2 + Math.cos(ang) * rr, H / 2 + Math.sin(ang) * rr); x.rotate(ang); x.fillStyle = (G.realTime || G.time) % 0.3 < 0.18 ? '#ffffff' : '#ff3030'; x.beginPath(); x.moveTo(18, 0); x.lineTo(-8, -11); x.lineTo(-3, 0); x.lineTo(-8, 11); x.fill(); x.restore(); }
+      if (near < 1e9 && (G.realTime || G.time) % 0.4 < 0.25) { x.fillStyle = '#ff3030'; x.font = '900 22px system-ui'; x.textAlign = 'center'; x.fillText('MISSILE  ' + Math.round(near) + ' m', W / 2, H * 0.25); x.font = '700 12px system-ui'; x.fillText(this.touch ? 'ROLL · FLARE · or break hard toward it' : 'X barrel roll · R flares · or break hard toward it', W / 2, H * 0.25 + 18); }
+      if (near < 1e9) { c.rwrT = (c.rwrT || 0) - 1 / 60; if (c.rwrT <= 0) { c.rwrT = clamp(near / 1500, 0.08, 0.5); G.audio.tone && G.audio.tone(near < 400 ? 1100 : 900, 0.07, 'square', 0.04); } } }
     if (c.T.cannon) { x.fillStyle = 'rgba(255,255,255,.7)'; x.font = '600 11px system-ui'; x.textAlign = 'center'; x.fillText((c.flareT > 0 ? 'FLARES ' + Math.ceil(c.flareT) + 's' : 'FLARES READY') + (c.lock ? '  ·  MISSILE LOCKED' : ''), W / 2, H * 0.62 + 70); }
   }
-  radar() { const p = G.player; this.paint(this.mini, 264, 264, p.pos.x, p.pos.z, 264 / 340, true); }
+  radar() { const p = G.player; if (p.mode === 'air' && p.craft && !p.craft.dead) return this.airRadar(this.mini, 264, p.craft); this.paint(this.mini, 264, 264, p.pos.x, p.pos.z, 264 / 340, true); }
+  // flying: the minimap becomes a heading-up radar (3 km) with enemy aircraft, missile sites and incoming missiles
+  airRadar(x, S, c) {
+    const R = 3000, k = S / 2 / R, t = G.realTime || G.time, yaw = c.yaw; x.clearRect(0, 0, S, S); x.save(); x.beginPath(); x.arc(S / 2, S / 2, S / 2, 0, 7); x.clip();
+    x.fillStyle = '#061810'; x.fillRect(0, 0, S, S); x.strokeStyle = 'rgba(90,255,150,.25)'; x.lineWidth = 1.5; for (const r of [1000, 2000, 3000]) { x.beginPath(); x.arc(S / 2, S / 2, r * k, 0, 7); x.stroke(); }
+    x.beginPath(); x.moveTo(S / 2, 0); x.lineTo(S / 2, S); x.moveTo(0, S / 2); x.lineTo(S, S / 2); x.stroke();
+    // the sweep
+    const sw = (t * 2.2) % (Math.PI * 2), g = x.createConicGradient ? x.createConicGradient(sw - 0.9, S / 2, S / 2) : null; if (g) { g.addColorStop(0, 'rgba(90,255,150,0)'); g.addColorStop(0.14, 'rgba(90,255,150,.28)'); g.addColorStop(0.145, 'rgba(90,255,150,0)'); x.fillStyle = g; x.fillRect(0, 0, S, S); }
+    const P = (wx, wz) => { const dx = wx - c.pos.x, dz = wz - c.pos.z, cs = Math.cos(yaw), sn = Math.sin(yaw), r = dx * cs - dz * sn, f = dx * sn + dz * cs; return [S / 2 - r * k, S / 2 - f * k, Math.hypot(dx, dz)]; };
+    const blip = (wx, wz, col, size, hd, label) => { let [a, b, d] = P(wx, wz); if (d > R) { const an = Math.atan2(b - S / 2, a - S / 2); a = S / 2 + Math.cos(an) * (S / 2 - 8); b = S / 2 + Math.sin(an) * (S / 2 - 8); }
+      x.save(); x.translate(a, b); x.fillStyle = col; if (hd !== undefined) { x.rotate(-(hd - yaw)); x.beginPath(); x.moveTo(0, -size * 1.4); x.lineTo(size, size); x.lineTo(-size, size); x.fill(); } else x.fillRect(-size, -size, size * 2, size * 2); x.restore(); if (label) { x.fillStyle = col; x.font = '700 15px system-ui'; x.textAlign = 'center'; x.fillText(label, a, b + size + 15); } };
+    for (const e of G.air.foes) if (!e.dead) blip(e.pos.x, e.pos.z, e.kind === 'sam' ? '#ffb040' : '#ff4a4a', e.kind === 'sam' ? 6 : 8, e.kind === 'sam' ? undefined : e.yaw, Math.round(e.pos.y - c.pos.y) > 150 ? '▲' : Math.round(e.pos.y - c.pos.y) < -150 ? '▼' : '');
+    const h = G.wanted.heli; if (h && !h.down) blip(h.pos.x, h.pos.z, '#ff4a4a', 7);
+    for (const m of G.air.missiles) if (!m.decoy && !m.lost) { if (t % 0.25 < 0.15) blip(m.pos.x, m.pos.z, '#ffffff', 5); }
+    for (const pr of G.weapons.projectiles) if (pr.w && pr.w.id === 'airmissile') blip(pr.m.position.x, pr.m.position.z, '#60e0ff', 3);
+    if (c.lock) { const [a, b] = P(c.lock.pos.x, c.lock.pos.z); x.strokeStyle = '#ff3030'; x.lineWidth = 2.5; x.strokeRect(a - 13, b - 13, 26, 26); }
+    // you, pointing up
+    x.fillStyle = '#7dffb0'; x.beginPath(); x.moveTo(S / 2, S / 2 - 12); x.lineTo(S / 2 + 8, S / 2 + 9); x.lineTo(S / 2, S / 2 + 4); x.lineTo(S / 2 - 8, S / 2 + 9); x.fill();
+    x.restore(); x.fillStyle = 'rgba(125,255,176,.8)'; x.font = '700 15px system-ui'; x.textAlign = 'center'; x.fillText('RADAR 3 km', S / 2, S - 14);
+  }
   // draws the area around (cx, cz) at k pixels per metre: water, parks, streets, buildings, people, the player.
   // round = the HUD minimap (clipped circle, north up, heading cone); else the full-screen local map with labels
   paint(x, W, H, cx, cz, k, round) {

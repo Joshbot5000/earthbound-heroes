@@ -1,4 +1,6 @@
 // Boot, quality presets, the frame loop and travel between places on Earth.
+import { SkyShow } from './skyshow.js';
+import { Specials } from './specials.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -103,7 +105,7 @@ async function boot() {
   addEventListener('resize', () => { pendingResize = true; }); addEventListener('orientationchange', () => setTimeout(() => { pendingResize = true; }, 200));
 
   G.audio = new Audio(); G.fx = new FX(scene); G.vfx = new VFX(scene); G.renderer = renderer; G.sky = new SkySystem(scene, renderer, mobile); G.world = new World(scene, q);
-  G.props = new Props(scene, q); G.ents = new Ents(q); G.wanted = new Wanted(); G.bases = new Bases(); G.nav = new Nav(scene); G.air = new Air(); G.events = new Events(); G.fauna = new Fauna(); G.throwables = new Throwables(); G.shop = new Shops(); G.settings = { assist: true }; try { Object.assign(G.settings, JSON.parse(localStorage.getItem('eh.settings')) || {}); } catch (e) { } G.gore = new Gore(); G.progress = new Progress(); G.missions = new Missions(); G.ui = new UI(); installHud(G.ui); installHudV2(G.ui); G.player = new Player(HEROES); G.powers = new Powers(); G.weapons = new Weapons(); G.weapons.select(0);
+  G.props = new Props(scene, q); G.ents = new Ents(q); G.wanted = new Wanted(); G.bases = new Bases(); G.nav = new Nav(scene); G.air = new Air(); G.events = new Events(); G.fauna = new Fauna(); G.throwables = new Throwables(); G.specials = new Specials(); G.skyshow = new SkyShow(); G.shop = new Shops(); G.settings = { assist: true }; try { Object.assign(G.settings, JSON.parse(localStorage.getItem('eh.settings')) || {}); } catch (e) { } G.gore = new Gore(); G.progress = new Progress(); G.missions = new Missions(); G.ui = new UI(); installHud(G.ui); installHudV2(G.ui); G.player = new Player(HEROES); G.powers = new Powers(); G.weapons = new Weapons(); G.weapons.select(0);
   if (qs.get('t')) G.sky.timeOffset = +qs.get('t');
 
   G.setHero = i => { G.player.setHero(i); G.ui.setHero(HEROES[i], i); G.weapons && G.weapons.attachModel(G.weapons.current); };
@@ -118,7 +120,7 @@ async function boot() {
     if (zone) { try { $('loadMsg').textContent = 'Loading ' + zone.name + '…'; city = await City.load(zone, m => $('loadMsg').textContent = m); } catch (e) { console.warn(e); G.ui && G.ui.toast && G.ui.toast('Real map of ' + zone.name + ' unavailable', 'Using a generated city instead'); } }
     const t0 = performance.now(); G.ents.clear(); G.wanted.clearAll(false); G.world.reset(); G.powers.reset();
     if (G.bases) { for (const B of G.bases.live.values()) G.bases.drop(B); G.bases.live.clear(); }
-    if (G.nav) G.nav.clear(); if (G.shop) G.shop.clear(); if (G.throwables) G.throwables.clear();
+    if (G.nav) G.nav.clear(); if (G.shop) G.shop.clear(); if (G.throwables) G.throwables.clear(); if (G.specials) G.specials.clear(); if (G.skyshow) G.skyshow.clear();
     if (G.events) G.events.list.length = 0;
     if (G.fauna) G.fauna.clear();
     if (G.air) { if (G.player && G.player.craft) G.player.exitCraft(true); for (const B of G.air.live.values()) G.air.drop(B); G.air.live.clear(); G.air.clearPads(); G.air.clearFoes(); }
@@ -206,7 +208,7 @@ async function boot() {
     if (G.hitStop && G.state === 'play') { if (composer) composer.render(); else renderer.render(scene, camera); return; }
     G.time += dt; const I = G.input; G.ui.poll();
     if (G.state === 'title') { G.warmStep(); I.mx = I.my = 0; I.lookX = dt * 0.12; I.lookY = (0.12 - G.player.camPitch) * dt; for (const k in I.hit) I.hit[k] = false; }
-    G.player.update(dt); G.weapons.update(dt); G.powers.update(dt); G.ents.update(dt); G.bases.update(dt); G.nav.update(dt); G.air.update(dt); G.events.update(dt); G.fauna.update(dt); G.throwables.update(dt); G.shop.update(dt); if (G.state === 'play') G.missions.update(dt); G.wanted.update(dt); G.props.update(dt); Landmarks.update(dt);
+    G.player.update(dt); G.weapons.update(dt); G.powers.update(dt); G.ents.update(dt); G.bases.update(dt); G.nav.update(dt); G.air.update(dt); G.events.update(dt); G.fauna.update(dt); G.throwables.update(dt); G.specials.update(dt); G.skyshow.update(dt); G.shop.update(dt); if (G.state === 'play') G.missions.update(dt); G.wanted.update(dt); G.props.update(dt); Landmarks.update(dt);
     G.world.update(G.player.pos.x, G.player.pos.z, mobile ? 4 : 5); G.sky.cityGlow = City.inside(G.player.pos.x, G.player.pos.z) ? 1 : Geo.urban(G.player.pos.x, G.player.pos.z); G.sky.update(dt, camera); G.world.setLighting(G.sky.night, G.powers.blackoutT > 0); setVehicleLights(G.sky.night);
     G.fx.update(dt); G.vfx.update(dt); G.gore.update(dt); G.audio.frame(dt); if (G.state === 'play') { G.ui.frame(dt); G.ui.missionFrame(); }
     I.lookX = I.lookY = 0; for (const k in I.hit) I.hit[k] = false;

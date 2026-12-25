@@ -102,7 +102,7 @@ export class Bases {
       post(-8, H + 6); post(8, H + 6); post(26, H - 6);
       for (let i = 0; i < 4; i++) { const n = post(H - 30, 14 + i * 12); n.yaw = Math.PI / 2; range.push(n); }
       for (const [x, z, t, ry] of [[-30, -H + 30, 'tank', 0], [-18, -H + 30, 'tank', 0], [-6, -H + 30, 'army_truck', 0], [6, -H + 30, 'army_truck', 0], [18, -H + 30, 'army_truck', 0], [-30, -H + 48, 'suv', 0], [-18, -H + 48, 'suv', 0], [48, 30, 'tank', Math.PI / 2]]) {
-        const c = G.ents.addCar(t, 0x4a5532, false, { x: s.x + x, z: s.z + z, dir: 0 }); c.ai = 'none'; c.yaw = ry; c.occupied = false; c.base = s.key; c.hp = t === 'tank' ? 1400 : 400; c.parked = true; cars.push(c); }
+        const c = G.ents.addCar(t, 0x4a5532, false, { x: s.x + x, z: s.z + z, dir: 0 }); c.ai = 'none'; c.yaw = ry; c.occupied = false; c.base = s.key; c.hp = c.maxHp = t === 'tank' ? 700 : 400; c.parked = true; cars.push(c); }
       const j = G.ents.addCar('suv', 0x4a5532, false, { x: s.x - H + 22, z: s.z - H + 22, dir: 0 }); j.ai = 'patrol'; j.base = s.key; j.hp = 400; j.occupied = true; j.route = [[-H + 22, -H + 22], [H - 22, -H + 22], [H - 22, H - 22], [-H + 22, H - 22]].map(([x, z]) => ({ x: s.x + x, z: s.z + z })); j.leg = 1; cars.push(j);
     }
     // the flight line: a strip outside the gate with fighters, a stealth fighter in a hangar, gunships on the helipads

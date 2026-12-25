@@ -206,11 +206,22 @@ export class Air {
         c.q.setFromEuler(_e.set(-c.gp, c.yaw, 0, 'YXZ'));
         if (c.gp > 0.12 && lift > 0.3) { c.pos.y = gearY + 0.3; c.vrToast = false; }   // wheels up
       } else {
-        const ax = pitchIn * T.pitch * (0.35 + 0.65 * clamp(c.speed / (T.stall * 1.6), 0, 1)), az = rollIn * T.roll;
-        c.q.multiply(_q.setFromAxisAngle(_x1, -ax * dt)).multiply(_q.setFromAxisAngle(_z1, az * dt));
-        // assisted turn: bank swings the heading round; level out by itself when the stick is centred and upright
-        const bank = Math.atan2(-rt.y, up.y); _q.setFromAxisAngle(_y1, Math.sin(bank) * T.turn * dt * clamp(c.speed / 60, 0.3, 1.5) * clamp(up.y * 1.5, -1, 1)); c.q.premultiply(_q);
-        if (Math.abs(rollIn) < 0.1 && up.y > 0.35 && Math.abs(bank) > 0.01) c.q.multiply(_q.setFromAxisAngle(_z1, bank * Math.min(1, 1.6 * dt)));
+        const ax = pitchIn * T.pitch * (0.35 + 0.65 * clamp(c.speed / (T.stall * 1.6), 0, 1)), bank = Math.atan2(-rt.y, up.y);
+        // barrel roll: X / ROLL (or flick the stick hard to one side twice) - a full corkscrew roll, and the only way to roll over
+        c.rollT = Math.max(0, (c.rollT || 0) - dt); c.tapT = (c.tapT || 0) + dt;
+        const side = rollIn > 0.75 ? 1 : rollIn < -0.75 ? -1 : 0; if (side && side !== c.lastSide) { if (c.tapSide === side && c.tapT < 0.32 && !c.rollT) this.barrelRoll(c, side); c.tapSide = side; c.tapT = 0; } c.lastSide = side;
+        if (I.hit.p3 && !c.rollT) this.barrelRoll(c, rollIn < -0.2 ? -1 : rollIn > 0.2 ? 1 : (c.rollDir || 1));
+        if (c.rollT > 0) { c.q.multiply(_q.setFromAxisAngle(_z1, c.rollDir * Math.PI * 2 / 0.8 * dt)).multiply(_q.setFromAxisAngle(_x1, -0.55 * dt)); }
+        else {
+          c.q.multiply(_q.setFromAxisAngle(_x1, -ax * dt));
+          // the stick sets a bank angle (up to 70 degrees) that the plane rolls to and holds, and levels out when you let go:
+          // turning hard can never tip it over. Upside down in a loop, the stick rolls freely so you can pull through.
+          if (up.y > 0.15) { const target = -rollIn * 1.22, rate = clamp((bank - target) * 4.5, -T.roll, T.roll); c.q.multiply(_q.setFromAxisAngle(_z1, rate * dt)); }
+          else c.q.multiply(_q.setFromAxisAngle(_z1, rollIn * T.roll * 0.6 * dt));
+        }
+        // assisted turn: bank swings the heading round
+        _q.setFromAxisAngle(_y1, Math.sin(bank) * T.turn * dt * clamp(c.speed / 60, 0.3, 1.5) * clamp(up.y * 1.5, -1, 1)); c.q.premultiply(_q);
+        c.gLoad = Math.abs(pitchIn) * clamp(c.speed / 80, 0, 1.5) + Math.abs(Math.sin(bank)) * 0.5;
         // stall: the nose falls toward the ground
         if (lift < 1) { const down = _v.set(0, -1, 0), axis = _h.crossVectors(fw, down); const k = (1 - lift) * 0.9 * dt; if (axis.lengthSq() > 1e-6) c.q.premultiply(_q.setFromAxisAngle(axis.normalize(), k)); }
       }
@@ -244,6 +255,9 @@ export class Air {
     this.weapons(c, dt, I);
     pl.pos.copy(c.pos); pl.vel.copy(c.vel);
   }
+  barrelRoll(c, dir) { c.rollT = 0.8; c.rollDir = dir; G.audio.whoosh && G.audio.whoosh(1.4); c.evadeT = 0.9;
+    // a roll at the right moment shakes off a missile that is close
+    for (const s of this.missiles) { const d = s.pos.distanceTo(c.pos); if (d < 650 && !s.decoy && Math.random() < (d < 250 ? 0.85 : 0.55)) { s.lost = true; } } }
   // the nose direction (fixed wing) or the camera direction (helicopters aim where you look)
   forward(c, out) { if (c.T.heli) { G.camera.getWorldDirection(out); return out; } return out.set(0, 0, 1).applyQuaternion(c.root.quaternion); }
   // what the missiles would lock on to: the enemy aircraft most nearly ahead (a wide cone with aim assist on)
@@ -255,13 +269,17 @@ export class Air {
   }
   weapons(c, dt, I) {
     const T = c.T, W = G.weapons, assist = G.settings ? G.settings.assist !== false : true; c.fireT = (c.fireT || 0) - dt; c.mslT = (c.mslT || 0) - dt; c.flareT = (c.flareT || 0) - dt;
-    c.lock = this.lockTarget(c);
     const f = this.forward(c, _g);
+    // missile mode (Q / MSL toggles it): the view goes to the cockpit and the seeker must hold a target in its circle
+    // until it locks (the growl turns to a solid tone). Only a locked missile can be fired; FIRE launches it.
+    if (I.hit.p1) { c.mslMode = !c.mslMode; c.lockK = 0; c.seek = null; const P = G.player; if (c.mslMode) { c.wasCockpit = !!P.cockpit; if (!T.heli) P.cockpit = true; G.ui.toast('Missiles armed', 'Hold a target in the circle until it locks, then FIRE'); } else { if (!T.heli) P.cockpit = !!c.wasCockpit; G.ui.toast('Guns'); } }
+    if (c.mslMode) this.seeker(c, f, dt); else { c.lock = null; c.lockK = 0; }
     // machine gun on every aircraft (a heavy cannon on military ones): hold FIRE
-    if (I.down.attack && c.fireT <= 0) {
+    if (I.down.attack && c.fireT <= 0 && !c.mslMode) {
       c.fireT = T.cannon ? 0.065 : 0.085; const side = (c.side = -(c.side || 1)), muzzle = _v.set(side * (T.heli ? 0 : 1.1), T.heli ? -1.1 : 0.2, T.heli ? 2.8 : 5.5).applyQuaternion(c.root.quaternion).add(c.pos);
       // aim assist: bullets bend onto a locked enemy close to the gunsight, leading it
-      const dir = _h.copy(f); if (c.lock) { _i.subVectors(c.lock.pos, muzzle); const d = _i.length(); _i.addScaledVector(c.lock.vel || _z, d / 900).normalize(); if (_i.dot(f) > (assist ? 0.94 : 0.985)) dir.lerp(_i, assist ? 1 : 0.85).normalize(); }
+      // aim help: rounds bend onto the enemy nearest the gunsight, leading it by its speed (the pipper on the HUD shows where)
+      const dir = _h.copy(f), gt = this.gunTarget(c, f); if (gt) { _i.subVectors(gt.pos, muzzle); const d = _i.length(); _i.addScaledVector(gt.vel || _z, d / 1000).normalize(); if (_i.dot(f) > (assist ? 0.975 : 0.992)) dir.lerp(_i, assist ? 0.9 : 0.6).normalize(); }
       dir.x += (Math.random() - 0.5) * 0.008; dir.y += (Math.random() - 0.5) * 0.008; dir.normalize();
       let h = W.trace(muzzle, dir, 1000); const foe = this.rayFoe(muzzle, dir, h.t); const dmg = T.cannon ? 22 : 12;
       if (foe) { this.hitFoe(foe.e, dmg); h = { type: 'air', t: foe.t, p: muzzle.clone().addScaledVector(dir, foe.t) }; G.vfx.emit('spark', h.p, { n: 10, speed: 10, life: 0.3, size: 0.15 }); G.ui.hitmarker(foe.e.dead, false); }
@@ -271,7 +289,8 @@ export class Air {
       if (Math.random() < 0.5) G.audio.gun && G.audio.gun(T.cannon ? 'rifle' : 'smg', c.pos); G.wanted.crime(0.01);
     }
     // missiles on Q / MSL: they home in on whatever is locked
-    if (I.hit.p1 && c.mslT <= 0) { c.mslT = T.military ? 0.7 : 1.1; const s = (c.side = -(c.side || 1));
+    if (c.mslMode && I.hit.attack && c.mslT <= 0 && !c.lock && T.missiles === 'homing') { G.audio.deny && G.audio.deny(); G.ui.toast('No lock', 'Keep the target inside the circle until it turns red'); }
+    if (c.mslMode && I.hit.attack && c.mslT <= 0 && (c.lock || T.missiles !== 'homing')) { c.mslT = T.military ? 0.7 : 1.1; const s = (c.side = -(c.side || 1));
       const from = _v.set(s * (T.heli ? 1.9 : T.military ? 3.5 : 2.5), -0.6, T.heli ? 1.5 : 0).applyQuaternion(c.root.quaternion).add(c.pos).clone();
       const m = W.rocketMesh(!T.military); m.scale.setScalar(T.military ? 2.2 : 1.6); m.position.copy(from); m.lookAt(_h.copy(from).add(f)); G.scene.add(m);
       W.projectiles.push({ w: { kind: 'rocket', speed: T.military ? 340 : 260, blast: T.military ? 10 : 8, dmg: T.military ? 240 : 180, id: 'airmissile' }, m, vel: f.clone().multiplyScalar(150).add(c.vel), life: 9, bounces: 0, age: 0.3, prev: from.clone(), homing: c.lock || null, turn: assist ? 7 : 4 });
@@ -279,6 +298,22 @@ export class Air {
     // flares: R / FLARE throws every incoming missile off your tail
     if (I.hit.p2 && c.flareT <= 0) { c.flareT = 7; for (let k = 0; k < 8; k++) G.vfx.emit('glow', _v.copy(c.pos).add(_h.set((Math.random() - 0.5) * 3, -1, (Math.random() - 0.5) * 3)), { n: 1, speed: 6, life: 2.5, size: 1.2, color: 0xfff0b0, grav: 4 });
       let n = 0; for (const s of this.missiles) if (s.pos.distanceTo(c.pos) < 900) { s.decoy = c.pos.clone().addScaledVector(c.vel, -0.6); n++; } G.ui.toast('Flares', n ? `${n} missile${n > 1 ? 's' : ''} decoyed` : 'Countermeasures out'); G.audio.whoosh && G.audio.whoosh(); }
+  }
+  // candidates for guns and missiles: enemy aircraft and the police helicopter
+  targets() { const cand = this.foes.filter(e => !e.dead && e.kind !== 'sam'); const h = G.wanted.heli; if (h && !h.down) cand.push(h); return cand; }
+  gunTarget(c, f) { let best = null, bs = 0.97; for (const e of this.targets()) { _i.subVectors(e.pos, c.pos); const d = _i.length(); if (d > 1400) continue; const dot = _i.dot(f) / d; if (dot > bs) { bs = dot; best = e; } } c.gunTgt = best; return best; }
+  seeker(c, f, dt) {
+    const assist = G.settings ? G.settings.assist !== false : true, cone = assist ? 0.1 : 0.065, gimbal = 0.42;
+    // keep a lock while the target stays inside the seeker's gimbal; otherwise look for the target nearest the circle
+    if (c.lock && !c.lock.dead && !c.lock.down) { _i.subVectors(c.lock.pos, c.pos); const d = _i.length(); if (d > 3200 || _i.dot(f) / d < Math.cos(gimbal)) { c.lock = null; c.lockK = 0; G.ui.toast('Lock lost'); } }
+    else c.lock = null;
+    if (!c.lock) {
+      let best = null, ba = 0.6; for (const e of this.targets()) { _i.subVectors(e.pos, c.pos); const d = _i.length(); if (d > 3000 || d < 60) continue; const a = Math.acos(clamp(_i.dot(f) / d, -1, 1)); if (a < ba) { ba = a; best = e; } }
+      if (best !== c.seek) c.lockK = 0; c.seek = best;
+      if (best && ba < cone) { c.lockK = Math.min(1, (c.lockK || 0) + dt / 1.1); if (c.lockK >= 1) { c.lock = best; G.audio.tone && G.audio.tone(1760, 0.25, 'square', 0.05); } } else c.lockK = Math.max(0, (c.lockK || 0) - dt * 1.6);
+    }
+    // the seeker growl: ticks faster as it locks, a steady tone once locked
+    c.toneT = (c.toneT || 0) - dt; if (c.toneT <= 0) { if (c.lock) { c.toneT = 0.12; G.audio.tone && G.audio.tone(1500, 0.1, 'sine', 0.035); } else if (c.seek && c.lockK > 0) { c.toneT = 0.32 - c.lockK * 0.22; G.audio.tone && G.audio.tone(700 + c.lockK * 500, 0.06, 'sine', 0.03); } else { c.toneT = 0.5; G.audio.tone && G.audio.tone(380, 0.05, 'sine', 0.015); } }
   }
   // the first enemy aircraft along a ray (sphere test), for cannon fire
   rayFoe(o, d, max) { let best = null; for (const e of this.foes) { if (e.dead) continue; _i.subVectors(e.pos, o); const t = _i.dot(d); if (t < 0 || t > max) continue; if (_i.lengthSq() - t * t < e.rad * e.rad && (!best || t < best.t)) best = { e, t }; } return best; }
@@ -388,11 +423,13 @@ export class Air {
   updateMissiles(dt) {
     this.warnT = Math.max(0, (this.warnT || 0) - dt);
     for (let i = this.missiles.length - 1; i >= 0; i--) {
-      const s = this.missiles[i]; s.life -= dt; const aim = s.decoy || (s.tgt && !s.tgt.dead && G.player.craft === s.tgt ? s.tgt.pos : null);
-      if (aim) { const want = _h.subVectors(aim, s.pos).normalize(), cur = _i.copy(s.vel).normalize(), ang = Math.acos(clamp(cur.dot(want), -1, 1)), turn = Math.min(1, 1.25 * dt / Math.max(ang, 1e-3)); cur.lerp(want, turn).normalize(); s.vel.copy(cur).multiplyScalar(Math.min(s.max || 260, s.vel.length() + 120 * dt)); if (!s.decoy) this.warnT = Math.max(this.warnT, 0.3); }
+      const s = this.missiles[i]; s.life -= dt; const aim = s.decoy || (!s.lost && s.tgt && !s.tgt.dead && G.player.craft === s.tgt ? s.tgt.pos : null);
+      // the missile can only turn so hard (and less as it speeds up): break hard toward it, or roll, and it overshoots
+      if (aim) { const want = _h.subVectors(aim, s.pos).normalize(), cur = _i.copy(s.vel).normalize(), ang = Math.acos(clamp(cur.dot(want), -1, 1)), rate = 1.5 * (220 / Math.max(160, s.vel.length())), turn = Math.min(1, rate * dt / Math.max(ang, 1e-3)); cur.lerp(want, turn).normalize(); s.vel.copy(cur).multiplyScalar(Math.min(s.max || 260, s.vel.length() + 120 * dt)); if (!s.decoy) this.warnT = Math.max(this.warnT, 0.3);
+        if (!s.decoy && ang > 1.4 && s.pos.distanceTo(aim) < 300) s.lost = true; }   // flew past: the seeker can't look back
       s.pos.addScaledVector(s.vel, dt); s.m.position.copy(s.pos); s.m.lookAt(_v.copy(s.pos).add(s.vel)); const fl = s.m.userData.flame; if (fl) fl.visible = true;
       if (Math.random() < 0.8) G.vfx.emit('smoke', s.pos, { n: 1, speed: 0.4, life: 2.4, size: 0.9, grow: 4 });
-      const hitT = aim && !s.decoy && s.pos.distanceTo(aim) < 8, ground = s.pos.y < G.world.groundAt(s.pos.x, s.pos.z) + 0.5;
+      const hitT = aim && !s.decoy && s.pos.distanceTo(aim) < 11, ground = s.pos.y < G.world.groundAt(s.pos.x, s.pos.z) + 0.5;
       if (hitT || ground || s.life <= 0 || (s.decoy && s.pos.distanceTo(s.decoy) < 10)) { G.fx.explosion(s.pos.clone(), 1.5); if (hitT) G.player.damage(85, s.pos); G.scene.remove(s.m); this.missiles.splice(i, 1); }
     }
   }

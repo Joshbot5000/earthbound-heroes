@@ -11,7 +11,7 @@ export const HEROES = [
   { id: 'vesper', name: 'VESPER', title: 'The Weaver', color: '#37f5d6', rope: 0xd8fff8, melee: 1.15,
     blurb: 'Swings between towers on silk lines. Fast, acrobatic, built for the skyline.',
     look: { suit: 0x1a1d24, second: 0x10343a, pattern: 'web', glowK: 1.6, helmet: true, lenses: 0x9ffff0, accent: 0x37f5d6, accentGlow: 2.2, gloves: 0x101214, boots: 0x101214, emblem: true, rough: 0.38 },
-    traverse: 'Silk Swing', tip: 'Hold E to swing, steer hard or tap E to turn, Space to launch, hold Space to glide',
+    traverse: 'Silk Swing', tip: 'Hold E to swing (the web holds until you let go), release and press again for a new web, Space to launch, hold Space to glide',
     powers: [{ name: 'Zip Line', fn: 'zip', cost: 8, cd: 0.45, icon: '➶' }, { name: 'Web Burst', fn: 'webBurst', cost: 30, cd: 6, icon: '✺' }, { name: 'Silk Storm', fn: 'silkStorm', cost: 60, cd: 16, icon: '❋' }] },
   { id: 'cinder', name: 'CINDER', title: 'Hellfire Warden', color: '#ff7a2a', rope: 0xff8a30, armor: 0.75,
     blurb: 'Flies on jets of flame and drags enemies around on burning chains.',
@@ -66,7 +66,9 @@ export class Powers {
     const p = this.pl, v = p.vel, id = p.hero.id; this.retry -= dt;
     if (this.met) return this.meteorStep(dt);
     if (id === 'vesper') {
-      if (I.down.traverse && !p.swing && !p.zip && (I.hit.traverse || (!p.grounded && (p.swingCD || 0) <= 0 && p.vel.y < 6)) && this.retry <= 0) {
+      if (!I.down.traverse) p.webUsed = false;
+      // one web per press: holding the button after a miss keeps trying, but a web that caught is never swapped for another
+      if (I.down.traverse && !p.swing && !p.zip && (I.hit.traverse || (!p.webUsed && !p.grounded && (p.swingCD || 0) <= 0)) && this.retry <= 0) {
         if (!p.startSwing(wish)) { this.retry = 0.2; if (I.hit.traverse && p.grounded) { v.y = 15; v.addScaledVector(wl > 0.1 ? wish : this.camF(true), 9); p.grounded = false; p.pos.y += 0.2; G.audio.jump(); } }
       }
       return false;

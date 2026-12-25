@@ -41,6 +41,9 @@ function gridTexture(lot, reg) {
   });
 }
 
+// height of a vehicle body from its spec; sizes of parked aircraft fuselages [length, width, height]
+function vehHeight(S) { if (S.bus === 2) return 4.3; if (S.bus) return 3.1; if (S.tank) return 2.5; let t = 0; for (const b of S.body || []) t = Math.max(t, b[1] + b[3] * 0.5); if (S.cab) t = Math.max(t, (S.body ? S.body[1][1] : 1) + Math.max(...S.cab.map(c => c[1]))); return Math.min(3.2, Math.max(1.4, t)); }
+const CRAFT_BOX = { jet: [17, 2.6, 3.4], prop: [8.5, 1.8, 2.4], fighter: [15.5, 2.6, 3.2], stealth: [14, 3.4, 2.8], airliner: [36, 4.4, 6.5], heli: [9, 2.2, 3.2], gunship: [12, 2.4, 3.4] };
 export class World {
   constructor(scene, q) {
     this.store = new Storefronts(scene); this.shopVer = 0;
@@ -507,9 +510,23 @@ export class World {
     for (const s of this.surfs) if (p.x > s.minx && p.x < s.maxx && p.z > s.minz && p.z < s.maxz) { const t = surfTop(s, p.x, p.z);
       if (t > p.y - 0.03 && t < p.y + 0.75 + Math.max(0, -v.y) * 0.035 && v.y <= 0.5) { p.y = t; if (v.y < 0) v.y = 0; out.grounded = true; } }
     if (G.props && !noProps) G.props.collide(p, r, h, v, out);
+    if (!noProps) this.collideVehicles(p, r, h, v, out);
     const g = this.groundAt(p.x, p.z);
     if (p.y <= g) { p.y = g; if (v.y < 0) v.y = 0; out.grounded = true; }
     out.ground = g; return out;
+  }
+  // vehicles are solid to anyone on foot: an oriented box per car, tank or parked aircraft; you can stand on roofs
+  collideVehicles(p, r, h, v, out) {
+    const test = (cx, cy, cz, yaw, hl, hw, H) => {
+      const dx = p.x - cx, dz = p.z - cz; if (Math.abs(dx) > hl + hw + r || Math.abs(dz) > hl + hw + r) return;
+      if (p.y >= cy + H || p.y + h <= cy) return;
+      const fx = Math.sin(yaw), fz = Math.cos(yaw), lf = dx * fx + dz * fz, ls = dx * fz - dz * fx, pf = hl + r - Math.abs(lf), ps = hw + r - Math.abs(ls); if (pf <= 0 || ps <= 0) return;
+      if (p.y > cy + H - 0.65 && v.y <= 0.5) { p.y = cy + H; if (v.y < 0) v.y = 0; out.grounded = true; return; }
+      let nx, nz; if (pf < ps) { const s = Math.sign(lf) || 1; nx = fx * s; nz = fz * s; p.x += nx * pf; p.z += nz * pf; } else { const s = Math.sign(ls) || 1; nx = fz * s; nz = -fx * s; p.x += nx * ps; p.z += nz * ps; }
+      const vn = v.x * nx + v.z * nz; if (vn < 0) { v.x -= vn * nx; v.z -= vn * nz; }
+    };
+    if (G.ents) for (const c of G.ents.cars) { if (c === G.player.car && G.player.mode !== 'foot') continue; const S = c.spec; test(c.pos.x, c.pos.y, c.pos.z, c.yaw, S.len / 2, S.w / 2, S.hgt || (S.hgt = vehHeight(S))); }
+    if (G.air) for (const c of G.air.craft) { if (c.dead || c.flown) continue; const D = CRAFT_BOX[c.kind]; if (!D) continue; test(c.pos.x, c.pos.y - (c.T.heli ? 1.5 : c.T.gear || 1.5), c.pos.z, c.yaw !== undefined ? c.root.rotation.y : 0, D[0] / 2, D[1] / 2, D[2]); }
   }
   // is this point inside any building (below its roof)?
   insideAny(p, h = 1.8) { let hit = false; this.forBoxes(p.x - 0.01, p.z - 0.01, p.x + 0.01, p.z + 0.01, b => { if (!hit && p.y + 0.3 < topAt(b, p.x, p.z) - 0.75 && p.y + h > b.miny && insideSolid(b, p.x, p.z)) hit = true; }); return hit; }

@@ -74,12 +74,7 @@ export class Throwables {
       const pl = G.player; if (pl.mode === 'foot' && pl.pos.distanceTo(f.p) < f.r && pl.pos.y < f.p.y + 2) pl.damage(14 * dt);
     }
     // black holes
-    for (let i = this.vortices.length - 1; i >= 0; i--) { const v = this.vortices[i]; v.t += dt;
-      const pull = (pos, vel, k) => { const d = _a.subVectors(v.p, pos), l = d.length(); if (l < 0.5 || l > 26) return; d.multiplyScalar(1 / l); vel.addScaledVector(d, k * dt * (1 - l / 30)); vel.addScaledVector(_b.set(-d.z, 0.4, d.x), k * 0.4 * dt); };
-      G.ents.inRange(v.p, 26, n => { pull(n.pos, n.vel, 60); n.vel.y = Math.max(n.vel.y, 1.5); }); G.ents.carsIn(v.p, 26, c => { pull(c.pos, c.vel, 40); c.grounded = false; c.vy = Math.max(c.vy || 0, 2); if (c.ai === 'traffic') c.ai = 'none'; });
-      for (let j = 0; j < 6; j++) { const a = Math.random() * 6.28, r = 3 + Math.random() * 12; G.vfx.emit('glow', _c.set(v.p.x + Math.cos(a) * r, v.p.y + Math.random() * 3, v.p.z + Math.sin(a) * r), { n: 1, speed: 0, life: 0.5, size: 0.3, color: 0x9a40ff, dir: _b.set(-Math.sin(a) * 10 - Math.cos(a) * r, 0, Math.cos(a) * 10 - Math.sin(a) * r) }); }
-      v.core.scale.setScalar(1 + Math.sin(v.t * 20) * 0.1 + v.t * 0.4); v.core.rotation.y += dt * 6;
-      if (v.t > 2.6) { G.scene.remove(v.core); W.explode(v.p.clone(), { ...v.w, burst: true, blast: v.w.blast * 1.2 }); G.vfx.shock(v.p, { radius: 14, color: 0x9a40ff, life: 0.5 }); this.vortices.splice(i, 1); } }
+    for (let i = this.vortices.length - 1; i >= 0; i--) { const v = this.vortices[i]; v.t += dt; if (G.specials.vortexTick(v, dt, W)) { G.scene.remove(v.core); this.vortices.splice(i, 1); } }
     // orbital strikes
     for (let i = this.strikes.length - 1; i >= 0; i--) { const s = this.strikes[i]; s.t -= dt;
       if (Math.random() < dt * 20) G.vfx.emit('glow', _c.copy(s.p).add(_b.set((Math.random() - 0.5) * s.w.blast, 0.2, (Math.random() - 0.5) * s.w.blast)), { n: 1, speed: 0, life: 0.3, size: 0.4, color: 0xff3030 });

@@ -16,6 +16,7 @@ const ICON = {
   't-wpn': I('<path d="M3 10h14l2-2h2v4h-4l-1 2h-3l-1 4H8l1-4H3z"/>'),
   't-boost': I('<path d="M5 7l6 5-6 5M12 7l6 5-6 5"/>'),
   't-msl': I('<path d="M4 20L16 8M13 5l6 0 0 6M4 20l-1-4M4 20l4 1"/>'),
+  't-roll': I('<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/>'),
   't-flare': I('<path d="M12 3v6M12 15v6M3 12h6M15 12h6M6 6l3.5 3.5M14.5 14.5L18 18M18 6l-3.5 3.5M9.5 14.5L6 18"/>'),
   't-view': I('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   't-throw': '',
@@ -75,7 +76,7 @@ const CSS = `
 #t-throw{border-color:#ffb060!important;color:#ffd0a0}#t-throw em{font-size:14px;letter-spacing:0}
 #t-wpn em{font-size:8px}#t-wpn b{font:800 11px/1 system-ui;font-variant-numeric:tabular-nums;color:#fff}
 #t-aim.on{background:radial-gradient(circle,rgba(255,255,255,.45),rgba(255,255,255,.15))!important}
-#t-boost{border-color:#ffa040!important;color:#ffb060}#t-msl{border-color:#ff6a5a!important;color:#ff8a7a}#t-flare{border-color:#ffe080!important;color:#ffe9a0}
+#t-boost{border-color:#ffa040!important;color:#ffb060}#t-msl{border-color:#ff6a5a!important;color:#ff8a7a}#t-flare{border-color:#ffe080!important;color:#ffe9a0}#t-roll{border-color:#80d0ff!important;color:#a8e0ff}
 .touch #powers{position:absolute;left:auto!important;transform:none!important;gap:8px}
 .touch .pw{width:var(--pws,50px)!important;height:var(--pws,50px)!important;border-radius:50%!important}.touch .pw b{line-height:calc(var(--pws,50px) - 16px)!important;font-size:19px!important}.touch .pw small{font-size:7.5px;letter-spacing:.02em}
 #stick{width:116px;height:116px;background:radial-gradient(circle,rgba(255,255,255,.04),rgba(255,255,255,.1))}#stick i{background:radial-gradient(circle at 40% 35%,rgba(255,255,255,.55),rgba(255,255,255,.22));box-shadow:0 2px 10px rgba(0,0,0,.4)}
@@ -87,9 +88,9 @@ const LAYOUT = {
   foot: { 't-jump': [0, 0, 84], 't-trav': [1, 180, 70], 't-atk': [1, 134, 66], 't-dodge': [1, 88, 58], 't-use': [2, 170, 58], 't-throw': [2, 146, 52], 't-wpn': [2, 84, 52] },
   armed: { 't-jump': [0, 0, 84], 't-trav': [1, 180, 70], 't-fire': [1, 134, 74], 't-dodge': [1, 88, 58], 't-use': [2, 170, 58], 't-throw': [2, 149, 50], 't-aim': [2, 128, 50], 't-atk': [2, 106, 48], 't-wpn': [2, 84, 52] },
   car: { 't-jump': [0, 0, 84], 't-use': [1, 180, 64], 't-fire': [1, 134, 70], 't-atk': [1, 88, 56], 't-wpn': [2, 100, 52] },
-  air: { 't-jump': [0, 0, 84], 't-boost': [1, 180, 70], 't-fire': [1, 134, 74], 't-flare': [1, 88, 56], 't-use': [2, 168, 54], 't-msl': [2, 140, 58], 't-view': [2, 104, 52] },
+  air: { 't-jump': [0, 0, 84], 't-boost': [1, 180, 70], 't-fire': [1, 134, 74], 't-flare': [1, 88, 56], 't-use': [2, 172, 50], 't-msl': [2, 148, 58], 't-roll': [2, 122, 54], 't-view': [2, 98, 50] },
 };
-const ALL = ['t-jump', 't-trav', 't-atk', 't-dodge', 't-use', 't-fire', 't-throw', 't-aim', 't-wpn', 't-boost', 't-msl', 't-flare', 't-view'];
+const ALL = ['t-jump', 't-trav', 't-atk', 't-dodge', 't-use', 't-fire', 't-throw', 't-aim', 't-wpn', 't-boost', 't-msl', 't-flare', 't-roll', 't-view'];
 
 export function installHudV2(UI) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -109,12 +110,12 @@ export function installHudV2(UI) {
   const colorFor = t => /level|complete|cleared|arrived|recovered|best|streak/i.test(t) ? '#ffd24a' : /alert|police|wanted|tank|inbound|knocked|down|flooded|destroyed|not enough|unavailable|locked|collision/i.test(t) ? '#ff6a5a' : /route|welcome|airport|km outside|travel/i.test(t) ? '#5ac8ff' : '';
   UI.toast = (title, sub, o = {}) => {
     const box = $('toasts'); place();
+    const kill = e => { if (e.dead) return; e.dead = true; live.delete(e.firstChild.textContent); e.classList.add('out'); setTimeout(() => e.remove(), 360); };
     const old = live.get(title); if (old) { old.querySelector('span') ? (old.querySelector('span').textContent = sub || '') : 0; clearTimeout(old.tm); old.tm = setTimeout(() => kill(old), o.ms || 3200); return; }
     const d = document.createElement('div'); d.className = 'toast glass'; const c = o.col || colorFor(title); if (c) d.style.setProperty('--tc', c);
     const ms = o.ms || (UI.touch ? 2800 : 3400); d.style.setProperty('--tl', ms + 'ms');
     d.innerHTML = `<b></b>${sub ? '<span></span>' : ''}<i></i>`; d.firstChild.textContent = title; if (sub) d.children[1].textContent = sub;
     box.appendChild(d); live.set(title, d);
-    const kill = e => { if (e.dead) return; e.dead = true; live.delete(e.firstChild.textContent); e.classList.add('out'); setTimeout(() => e.remove(), 360); };
     d.tm = setTimeout(() => kill(d), ms);
     const max = UI.touch ? 2 : 3; const alive = [...box.children].filter(e => !e.dead); for (let i = 0; i < alive.length - max; i++) { clearTimeout(alive[i].tm); kill(alive[i]); }
   };

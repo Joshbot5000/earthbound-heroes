@@ -21,7 +21,7 @@ export class Car {
   constructor(type, color, police, regKey) {
     this.m = makeVehicle(type, color, police, regKey); this.type = type; this.police = !!police; this.spec = this.m.spec; this.av = 0; this.pitch = 0; this.roll = 0; this.lastVf = 0;
     this.circ = Math.max(2, Math.ceil(this.spec.len / this.spec.w));
-    this.pos = V(); this.vel = V(); this.yaw = 0; this.vf = 0; this.vy = 0; this.hp = 100; this.ai = 'traffic';
+    this.pos = V(); this.vel = V(); this.yaw = 0; this.vf = 0; this.vy = 0; this.hp = this.maxHp = this.spec.tank ? 700 : 100; this.ai = 'traffic';
     this.dir = 0; this.plan = null; this.sinceTurn = 99; this.cruise = 9 + Math.random() * 5; this.frozen = 0; this.emp = 0; this.infected = 0; this.gen = 0;
     this.dead = false; this.deadT = 0; this.stuck = 0; this.rev = 0; this.grounded = true; this.occupied = true; this.launch = 0;
     this.m.root.rotation.order = 'YXZ'; G.scene.add(this.m.root);
@@ -44,7 +44,10 @@ export class Car {
     this.vf = vf; this.steer = steer; this.physics(dt);
   }
   physics(dt) {
-    const p = this.pos, px = p.x, pz = p.z; this.vy -= GRAV * dt; p.x += this.vel.x * dt; p.z += this.vel.z * dt; p.y += this.vy * dt;
+    const p = this.pos, px = p.x, pz = p.z;
+    if (this.pullV) { this.vel.x = this.pullV.x; this.vel.z = this.pullV.z; this.vy = this.pullV.y; this.pullT -= dt; if (this.pullT <= 0) this.pullV = null; this.grounded = false; this.vy += GRAV * dt; }
+    if (this.floatT > 0) { this.floatT -= dt; this.vy += GRAV * dt * 0.85; }
+    this.vy -= GRAV * dt; p.x += this.vel.x * dt; p.z += this.vel.z * dt; p.y += this.vy * dt;
     this.yaw += this.av * dt; this.av *= Math.exp(-(this.grounded ? 2.6 : 0.4) * dt);
     // the body is a row of circles nose to tail, so corners clip and spin the car
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), n = this.circ, r = this.spec.w / 2 + 0.05, half = this.spec.len / 2 - r;
@@ -65,6 +68,7 @@ export class Car {
     if (hitN) { const loss = hitN[4]; if (loss > 4) { this.damage(loss * 1.5 * (this.spec.mass > 5000 ? 0.3 : 1), hitN[2], hitN[3]); G.audio.crash(p, loss); if (this === G.player.car) G.shake = Math.min(1, loss / 18); } }
     G.props && G.props.carHit(this);
     if (G.world.insideAny(p, 1.4)) { p.x = px; p.z = pz; this.vel.x *= -0.2; this.vel.z *= -0.2; }   // never end inside a building
+    if (grounded && this.vy < -15 && !this.dead) { this.damage((-this.vy - 13) * 9, p.x, p.z); G.audio.crash(p, -this.vy); G.fx.burst(p, 0x9a9080, 14, 5, 0.7, 0.8, 10, 0.5); }   // dropped from a height
     if (grounded) { if (this.vy < -6 && this === G.player.car) G.shake = Math.max(G.shake, Math.min(0.5, -this.vy / 30)); this.vy = 0; this.grounded = true; } else if (this.grounded && p.y - g < 0.5 && this.vy <= 0) { p.y = g; this.vy = 0; } else this.grounded = false;
     if (g < -1.2 && p.y < -0.6) { this.vel.multiplyScalar(Math.exp(-3 * dt)); p.y = Math.max(p.y, -1.2); this.vy = Math.max(this.vy, 0); this.grounded = true; }
     this.sync(dt);
@@ -97,13 +101,13 @@ export class Car {
     if (this.m.bar) { const on = this.ai === 'cop' && !this.dead && this.emp <= 0, f = Math.floor(G.time * 6) % 2; this.m.bar[0].visible = on && !f; this.m.bar[1].visible = on && !!f; }
   }
   damage(d, x, z) {
-    if (this.dead) return; this.hp -= d * (this.spec.mass > 5000 ? 0.3 : 1) * (G.player.car === this && G.progress ? 1 - 0.08 * G.progress.perk('drive') : 1);
+    if (this.dead) return; this.hp -= d * (this.spec.tank ? 0.62 : this.spec.mass > 5000 ? 0.3 : 1) * (G.player.car === this && G.progress ? 1 - 0.08 * G.progress.perk('drive') : 1);
     if (x !== undefined && d > 3) { const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), dx = x - this.pos.x, dz = z - this.pos.z; dent(this.m, dx * fz - dz * fx, 0.7, dx * fx + dz * fz, Math.min(0.32, d * 0.01)); if (d > 12) G.fx.burst(_c.set(x, this.pos.y + 1, z), 0xcfe8ff, 10, 4, 0.6, 0.5, 14, 0.5); }
     if (this.hp <= 0) this.explode();
   }
   explode() {
     if (this.dead) return; this.dead = true; this.hp = 0; this.ai = 'none'; this.deadT = 0; this.m.paint.color.set(0x111111); this.m.paint.clearcoat = 0; this.m.paint.roughness = 1;
-    G.fx.explosion(_c.copy(this.pos).setY(this.pos.y + 1), 1.2); if (G.progress && G.player.car !== this && this.pos.distanceTo(G.player.pos) < 120) G.progress.wreck(this); this.vy = 9; this.grounded = false; this.launch = (Math.random() - 0.5) * 6;
+    G.fx.explosion(_c.copy(this.pos).setY(this.pos.y + 1), this.spec.tank ? 2.2 : 1.2); if (this.m.turret) { this.m.turret.position.y += 0.5; this.m.turret.rotation.z = 0.35; this.m.turret.rotation.y += 0.8; G.vfx.shock(_c, { radius: 12, color: 0xffb060, life: 0.5 }); } if (G.progress && G.player.car !== this && this.pos.distanceTo(G.player.pos) < 120) G.progress.wreck(this); this.vy = this.spec.tank ? 2 : 9; this.grounded = false; this.launch = this.spec.tank ? 0 : (Math.random() - 0.5) * 6;
     G.ents.blast(this.pos, 9, 70, 12, this); if (G.player.car === this) { G.player.exitCar(true); G.player.iframes = 1.2; G.ui.toast('Vehicle destroyed', 'You were thrown clear'); }
   }
   // lane-following traffic
@@ -199,6 +203,8 @@ export class Car {
     }
     if (this.onFire > 0 && !this.dead) { this.onFire -= dt; this.damage(9 * dt); if (Math.random() < dt * 30) G.vfx.emit('fire', _c.copy(this.pos).setY(this.pos.y + 1.1), { n: 1, speed: 1, life: 0.7, size: 1.3, spread: 1.6 }); if (Math.random() < dt * 6) G.vfx.emit('smoke', _c, { n: 1, speed: 0.8, life: 2.5, size: 1, spread: 1 }); }
     if (this.dead) { this.deadT += dt; if (this.deadT < 16) { _c.copy(this.pos).setY(this.pos.y + 1.1); if (this.deadT < 7 && Math.random() < dt * 22) G.vfx.emit('fire', _c, { n: 1, speed: 0.8, life: 0.8, size: 1.5, spread: 1.4 }); if (Math.random() < dt * 9) G.vfx.emit('smoke', _c, { n: 1, speed: 0.7, life: 4, size: 1.3, spread: 1, grav: -2.6 }); } }
+    // badly damaged: smoke pouring from the engine (the tank's deck), then flames when it's close to going up
+    if (!this.dead && this.hp < (this.maxHp || 100) * 0.4 && Math.random() < dt * 10) { const f = this.spec.tank ? -2.6 : this.spec.len * 0.32, q = _c.set(this.pos.x + Math.sin(this.yaw) * f, this.pos.y + (this.spec.tank ? 2.2 : 1.1), this.pos.z + Math.cos(this.yaw) * f); G.vfx.emit('smoke', q, { n: 1, speed: 1.2, life: 2.6, size: this.spec.tank ? 1.6 : 1, color: 0x2a2a2a }); if (this.hp < (this.maxHp || 100) * 0.18 && Math.random() < 0.5) G.vfx.emit('fire', q, { n: 1, speed: 0.8, life: 0.5, size: 0.8 }); }
     if (this === G.player.car) return;
     if (this.infected > 0 && this.ai !== 'none') {            // hijacked by the virus: drives itself, badly
       this.boost = 1.2; this.drive(dt, 1, Math.sin(G.time * 1.7 + this.gen * 3 + this.pos.x) * 0.8, false);
@@ -312,7 +318,11 @@ export class NPC {
       else { this.wander(dt, 1.5); if (this.kind === 'ped' && Math.random() < dt * 0.03) { this.pause = 4 + Math.random() * 9; this.idleClip = ['phone', 'fold', 'drink', 'yes', 'no', 'phone'][Math.random() * 6 | 0]; this.clipT = 0; } }
     }
     // integrate
-    this.vel.y -= GRAV * dt; p.addScaledVector(this.vel, dt); G.world.collide(p, 0.35, 1.8, this.vel, out); this.grounded = out.grounded;
+    // caught by a black hole or a tornado: its pull replaces walking for this frame; the gravity lifter floats you up
+    if (this.pullV) { this.vel.copy(this.pullV); this.vel.y += GRAV * dt; this.pullT -= dt; if (this.pullT <= 0) this.pullV = null; A.flail = !this.chuteOn; A.chute = !!this.chuteOn; A.air = false; this.grounded = false; }
+    if (this.floatT > 0) { this.floatT -= dt; this.vel.y += GRAV * dt * 0.85; A.flail = true; }
+    const vy0 = this.vel.y; this.vel.y -= GRAV * dt; p.addScaledVector(this.vel, dt); G.world.collide(p, 0.35, 1.8, this.vel, out); this.grounded = out.grounded;
+    if (this.grounded && vy0 < -17 && !this.dead) { this.hit((-vy0 - 15) * 7, null, 3, 'player'); G.fx.burst(p, 0x9a9080, 6, 3, 0.5, 0.5, 10, 0.3); }   // a long fall hurts
     if (out.wall && this.kind === 'ped' && this.state === 'walk') this.sgn = -this.sgn;
     if (out.ground < -0.8 && p.y < -0.8) { p.y = -0.8; this.vel.y = 0; this.grounded = true; }
     const r = this.rig; r.root.position.copy(p); r.root.rotation.y = this.yaw;
@@ -553,7 +563,7 @@ export class Wanted {
       if (!s) { const a = Math.random() * TAU; s = { x: pl.pos.x + Math.sin(a) * 150, z: pl.pos.z + Math.cos(a) * 150, dir: 0 }; if (Geo.height(s.x, s.z) < 0.5) s = null; }
       if (s) { const reg = E.regKey, tanks = E.cars.filter(c => c.ai === 'cop' && c.m.tank && !c.dead).length, r = Math.random();
         const type = this.level >= 5 && tanks < (this.level >= 6 ? 3 : 1) && r < (this.level >= 6 ? 0.6 : 0.4) ? 'tank' : this.level >= 4 && r < 0.45 ? 'army_truck' : this.level >= 3 && r < 0.5 ? 'swat' : this.level > 3 ? 'sport' : reg === 'india' || reg === 'gulf' ? 'suv' : reg === 'uk' ? 'hatch' : 'sedan';
-        const c = E.addCar(type, 0xf4f4f0, type === 'tank' || type === 'army_truck' ? false : type === 'swat' ? false : true, s); c.ai = 'cop'; c.hp = type === 'tank' ? 1400 : type === 'army_truck' ? 400 : type === 'swat' ? 500 : 140; c.yaw = Math.atan2(pl.pos.x - s.x, pl.pos.z - s.z);
+        const c = E.addCar(type, 0xf4f4f0, type === 'tank' || type === 'army_truck' ? false : type === 'swat' ? false : true, s); c.ai = 'cop'; c.hp = c.maxHp = type === 'tank' ? 700 : type === 'army_truck' ? 400 : type === 'swat' ? 500 : 140; c.yaw = Math.atan2(pl.pos.x - s.x, pl.pos.z - s.z);
         if (type === 'tank' || type === 'army_truck') G.ui.toast(type === 'tank' ? 'TANK INCOMING' : 'The army has been called in', type === 'tank' ? 'Use rockets, the railgun or your powers' : 'Soldiers on the way'); }
     }
     this.heliCool = (this.heliCool || 0) - dt; if (this.level >= 4 && !this.heli && this.heliCool <= 0) this.spawnHeli();

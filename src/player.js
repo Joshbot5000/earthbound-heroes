@@ -1,5 +1,6 @@
 // Player controller: running, double-jump, wall-running and climbing, rope swinging on a real
 // pendulum constraint, melee, dodging, driving, and the chase camera.
+import { tankEnter, tankUpdate, tankExit } from './tank.js';
 import * as THREE from 'three';
 import { G, clamp, lerp, damp, angDiff } from './util.js';
 import { Geo } from './geo.js';
@@ -78,10 +79,13 @@ export class Player {
     let best = null, bs = 1e9;
     G.world.forBoxes(p.x - 95, p.z - 95, p.x + 95, p.z + 95, b => {
       if (b.maxy < p.y + 7 || b.bridge || b === exclude) return;
-      nearestWall(b, T.x, T.z, _w); const x = _w.x, z = _w.z, y = clamp(T.y, Math.max(b.miny + 2, p.y + 8), b.maxy - 0.3);
+      const dw = nearestWall(b, T.x, T.z, _w); let nx = T.x - _w.x, nz = T.z - _w.z; if (dw < 0.01) { nx = p.x - _w.x; nz = p.z - _w.z; } const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+      const x = _w.x + nx * 0.6, z = _w.z + nz * 0.6, y = clamp(T.y, Math.max(b.miny + 2, p.y + 8), b.maxy - 0.3);
       const dx = x - p.x, dy = y - p.y, dz = z - p.z, dh = Math.hypot(dx, dz), d = Math.hypot(dh, dy); if (d < 11 || d > 95) return;
-      const along = (dx * dir.x + dz * dir.z) / (dh || 1);
-      const s = Math.hypot(x - T.x, (y - T.y) * 0.7, z - T.z) + (along < 0.2 ? 45 : along < 0.5 ? 12 : 0) + (dy < 10 ? 18 : 0);
+      const along = (dx * dir.x + dz * dir.z) / (dh || 1), facing = nx * dir.x + nz * dir.z;
+      // the wall would be across your path (a face looking back at you, close below the anchor): you'd swing into it
+      const across = facing < -0.65 && dh < ahead + 12 ? 22 : 0;
+      const s = Math.hypot(x - T.x, (y - T.y) * 0.7, z - T.z) + (along < 0.2 ? 45 : along < 0.5 ? 12 : 0) + (dy < 10 ? 18 : 0) + across - (Math.abs(facing) < 0.4 ? 6 : 0);
       if (s < bs) { bs = s; best = [x, y, z, b]; }
     });
     if (!best && G.props) G.props.forNear(T.x, T.z, 40, q => { if (q.h < 6) return; const y = q.y + q.h * 0.9, d = Math.hypot(q.x - p.x, y - p.y, q.z - p.z), along = ((q.x - p.x) * dir.x + (q.z - p.z) * dir.z); if (y < p.y + 4 || d < 9 || along < 0) return; const sc = Math.hypot(q.x - T.x, q.z - T.z) + 30; if (sc < bs) { bs = sc; best = [q.x, y, q.z]; } });
@@ -93,12 +97,12 @@ export class Player {
   }
   startSwing(wish) {
     const dir = _a.copy(wish); dir.y = 0; if (dir.lengthSq() < 0.05) { dir.set(this.vel.x, 0, this.vel.z); if (dir.lengthSq() < 4) dir.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)); } dir.normalize();
-    const a = this.findAnchor(dir, this.lastBox); if (!a) return false; this.lastBox = a[3] || null;
+    const a = this.findAnchor(dir, this.lastBox); if (!a) return false; this.lastBox = a[3] || null; this.webUsed = true;
     if (this.grounded) { this.vel.y = 10; this.pos.y += 0.3; this.grounded = false; }
     const anchor = new THREE.Vector3(a[0], a[1], a[2]);
     // never swing into the pavement: cap the rope so the bottom of the arc clears the ground
     const g = Math.max(0, Geo.height(this.pos.x, this.pos.z));
-    this.swing = { anchor, len: Math.min(Math.max(10, this.pos.distanceTo(anchor)), anchor.y - g - 3), dir: dir.clone(), age: 0, sky: false, style: this.pickStyle() };
+    this.swing = { anchor, len: Math.max(8, this.pos.distanceTo(anchor)), clear: g, dir: dir.clone(), age: 0, sky: false, style: this.pickStyle() };
     if (this.vel.x * dir.x + this.vel.z * dir.z < 14) this.vel.addScaledVector(dir, 8);
     // alternate hands each web, and fire the strand: it takes a moment to reach the anchor
     this.hand = -this.hand; this.webShoot = 0; this.webFrom = null;
@@ -131,7 +135,7 @@ export class Player {
   // ---------- cars ----------
   nearestCar() { let best = null, bd = 5.5; for (const c of G.ents.cars) { if (c.dead) continue; const d = c.pos.distanceTo(this.pos); if (d < bd) { bd = d; best = c; } } return best; }
   enterCar(c) {
-    this.endSwing(false); if (G.ui.mouseAim) G.ui.setAim(false); this.mode = 'car'; this.car = c; this.rig.root.visible = false; this.override = null;
+    this.endSwing(false); if (G.ui.mouseAim) G.ui.setAim(false); this.mode = 'car'; this.car = c; this.rig.root.visible = false; this.override = null; if (c.m.tank) tankEnter(c);
     if (c.ai === 'traffic' || c.ai === 'leave') { const n = G.ents.addNPC('ped', c.pos.x + Math.cos(c.yaw) * 2.2, c.pos.z - Math.sin(c.yaw) * 2.2); n.state = 'flee'; n.t = 8; n.fx = c.pos.x; n.fz = c.pos.z; G.wanted.crime(G.ents.nearest(c.pos, 70, n => n.kind === 'cop') ? 1.5 : 0.5); }
     if (c.police) G.wanted.crime(2.5);
     c.ai = 'player'; c.occupied = true; c.touched = true; c.vel.y = 0; this.lookIdle = 9; G.audio.door();
@@ -161,8 +165,8 @@ export class Player {
     if (this.cockpit) this.camYaw = c.yaw + Math.PI + (this.cockYaw || 0);
   }
   exitCar(force) {
-    const c = this.car; if (!c) return; this.mode = 'foot'; this.car = null; c.ai = 'none'; c.occupied = false; this.rig.root.visible = true;
-    this.pos.set(c.pos.x - Math.cos(c.yaw) * 2.1, c.pos.y + 0.3, c.pos.z + Math.sin(c.yaw) * 2.1); this.vel.set(c.vel.x, force ? 9 : 0, c.vel.z); this.yaw = c.yaw; this.grounded = false; G.audio.door();
+    const c = this.car; if (!c) return; tankExit(); this.mode = 'foot'; this.car = null; c.ai = 'none'; c.occupied = false; this.rig.root.visible = true;
+    { const off = c.spec.w / 2 + 0.9; this.pos.set(c.pos.x - Math.cos(c.yaw) * off, c.pos.y + 0.3, c.pos.z + Math.sin(c.yaw) * off); } this.vel.set(c.vel.x, force ? 9 : 0, c.vel.z); this.yaw = c.yaw; this.grounded = false; G.audio.door();
   }
   // ---------- melee ----------
   attack() {
@@ -198,7 +202,8 @@ export class Player {
     const c = this.car; c.drive(dt, I.my, I.mx, I.down.jump); this.pos.copy(c.pos); this.vel.copy(c.vel); this.speed = Math.abs(c.vf); this.grounded = c.grounded;
     if (c.pos.y < -0.9 && Geo.height(c.pos.x, c.pos.z) < -1.2) { G.ui.toast('Car flooded'); this.exitCar(true); return; }
     if (I.hit.interact) this.exitCar(false); else if (I.hit.traverse) { this.exitCar(true); this.vel.y = 13; }
-    if (this.lookIdle > 1.2) this.camYaw += angDiff(this.camYaw, c.yaw + Math.PI) * Math.min(1, 3.5 * dt), this.camPitch = damp(this.camPitch, 0.2, 2, dt);
+    if (c.m.tank) tankUpdate(c, dt, I);
+    if (this.lookIdle > 1.2 && !c.m.tank) this.camYaw += angDiff(this.camYaw, c.yaw + Math.PI) * Math.min(1, 3.5 * dt), this.camPitch = damp(this.camPitch, 0.2, 2, dt);
     G.audio.engine(c.vf, I.my);
   }
   updateFoot(dt, I, P, wish, wl) {
@@ -233,16 +238,14 @@ export class Player {
       // speed gain through the bottom of the arc
       const low = clamp(-r.y, 0, 1), vs = v.length(); if (vs > 1 && vs < 44) v.multiplyScalar(1 + low * low * 0.3 * dt); if (vs > 48) v.multiplyScalar(1 - 0.6 * dt);
       // reel in so the arc never scrapes the street
-      const g = Math.max(0, G.world.groundAt(p.x, p.z)); S.len = Math.min(S.len - 2.5 * dt, S.anchor.y - g - 2.5); if (S.len < 8) S.len = 8;
+      const g = Math.max(0, G.world.groundAt(p.x, p.z)), cap = Math.max(8, S.anchor.y - g - 2.5); S.len -= 2.5 * dt; if (S.len > cap) S.len -= Math.min(S.len - cap, (10 + v.length() * 0.5) * dt); if (S.len < 8) S.len = 8;   // reeled in smoothly, never snapped
       // air drag grows with speed, so the top speed feels natural rather than a hard cap
       v.multiplyScalar(1 - 0.0016 * vs * dt);
       // a hard turn (or a second tap) fires a new web that way at once
       this.redirectT = (this.redirectT || 0) - dt;
       const hv = Math.hypot(v.x, v.z), turn = wl > 0.6 && hv > 4 ? (v.x * wish.x + v.z * wish.z) / hv : 1;
-      if (I.hit.traverse && S.age > 0.3) this.redirect(wl > 0.1 ? wish : _d.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)));
-      // holding on: let go near the top of the forward arc and fly; the next web fires after a beat (see swingCD)
-      else if (I.down.traverse && S.age > 0.5 && r.y > -0.32 && v.y > 1 && (r.x * v.x + r.z * v.z) > 0) this.endSwing(true);
-      if (this.swing && !I.down.traverse) this.endSwing(true);
+      // the web stays on the anchor it caught for as long as you hold the button; let go to release and fly
+      if (!I.down.traverse) this.endSwing(true);
     } else if (this.grounded) {
       if (this.dodgeT <= 0 && this.lungeT <= 0) { const W = G.weapons, cw = W.current, sp = (I.down.sprint && !(cw && W.aimK > 0.5) ? 13 : 7.5) * (this.swims ? 0.45 : 1) * (this.hero.speed || 1) * (1 + 0.06 * (G.progress ? G.progress.perk('swing') : 0)) * (cw && cw.heavy && W.firedT < 0.5 ? cw.heavy : 1) * (cw && W.aimK > 0.5 ? 0.6 : 1), k = 1 - Math.exp(-(wl > 0.05 ? 11 : 14) * dt); v.x += (wish.x * sp * wl - v.x) * k; v.z += (wish.z * sp * wl - v.z) * k; }
     } else if (wl > 0.05 && this.dodgeT <= 0) {
@@ -293,8 +296,10 @@ export class Player {
       // safety net: never end a step inside a building
       if (G.world.insideAny(p)) { p.set(_w.px, _w.py, _w.pz); v.x *= -0.1; v.z *= -0.1; if (!wall) wall = { x: 0, z: 0, box: null }; }
     }
-    if (this.swing && wall) { this.endSwing(false); v.y = Math.max(v.y, 2.5); this.wallT = 0; }
-    else if (this.swing && (grounded || p.y > this.swing.anchor.y - 1.5)) this.endSwing(!grounded);
+    // brushing a wall mid-swing slides along it on the same web; only pinned against one for a moment do you let go and cling
+    if (this.swing) { this.swing.wallT = wall ? (this.swing.wallT || 0) + dt : Math.max(0, (this.swing.wallT || 0) - dt * 2); }
+    if (this.swing && this.swing.wallT > 0.45 && Math.hypot(v.x, v.z) < 6) { this.endSwing(false); v.y = Math.max(v.y, 2.5); this.wallT = 0; }
+    else if (this.swing && grounded && this.swing.age > 0.25) this.endSwing(false);
     if (this.zip && wall) { this.zip = null; this.rope.visible = false; }
     // water: swim at the surface (Rime freezes it instead)
     this.swims = false;
@@ -410,7 +415,7 @@ export class Player {
     if (this.recoil) { this.camPitch = clamp(this.camPitch - this.recoil * 0.6, -1.25, 1.35); this.recoil = 0; }
     // swinging or running fast with no camera input: swing the camera round behind your direction of travel
     if (!car && this.lookIdle > 0.6 && Math.hypot(this.vel.x, this.vel.z) > 12 && !aim) { const h = Math.atan2(this.vel.x, this.vel.z) + Math.PI; this.camYaw += angDiff(this.camYaw, h) * Math.min(1, 2.2 * dt); this.camPitch = damp(this.camPitch, 0.18, 1.5, dt); }
-    _a.copy(this.pos).setY(this.pos.y + (car ? 1.5 : 1.6)); this.camT.lerp(_a, 1 - Math.exp(-(car ? 14 : 22) * dt)); if (this.camT.distanceTo(_a) > 12) this.camT.copy(_a);
+    _a.copy(this.pos).setY(this.pos.y + (car ? (this.car && this.car.m.tank ? 3.4 : this.car && this.car.spec.bus ? 3 : 1.5) : 1.6)); this.camT.lerp(_a, 1 - Math.exp(-(car ? 14 : 22) * dt)); if (this.camT.distanceTo(_a) > 12) this.camT.copy(_a);
     const cp = Math.cos(this.camPitch), dir = _b.set(Math.sin(this.camYaw) * cp, Math.sin(this.camPitch), Math.cos(this.camYaw) * cp);
     // bullet camera on a sniper kill
     if (W && W.bcam && W.bcam.phase !== 'pre') return this.bulletCam(dt, W.bcam);
@@ -425,7 +430,7 @@ export class Player {
     if (this.craft) this.craft.root.visible = true;
     if (air && this.craft && !this.craft.T.heli && this.lookIdle > 0.8 && !this.craft.dead) return this.planeCam(dt);
     cam.up.set(0, 1, 0); this.acam = null;
-    let dist = air ? (this.craft ? this.craft.T.cam : 17) + Math.min(10, sp * 0.06) : car ? 8.2 + Math.min(5, sp * 0.07) : lerp(5 + Math.min(5, sp * 0.07), w && w.zoom ? 0.6 : 2.4, aim);
+    let dist = air ? (this.craft ? this.craft.T.cam : 17) + Math.min(10, sp * 0.06) : car ? (this.car && this.car.spec.len > 7 ? 6 + this.car.spec.len * 0.85 : 8.2) + Math.min(5, sp * 0.07) : lerp(5 + Math.min(5, sp * 0.07), w && w.zoom ? 0.6 : 2.4, aim);
     const r0 = pivot.clone(); G.world.raycast(r0, dir, dist + 0.4, hit); if (hit.hit) dist = Math.max(0.7, hit.t - 0.4);
     this.camDist = damp(this.camDist || dist, dist, dist < (this.camDist || 99) ? 30 : 6, dt);
     cam.position.copy(r0).addScaledVector(dir, this.camDist);

@@ -221,7 +221,7 @@ function makeTank() {
   const add = (g, mat, x, y, z, parent = tilt) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
   // hull: a box with a sloped glacis plate, built as a lofted shape so it dents like a car body
   const hull = new THREE.BoxGeometry(3.3, 1.1, 9.4, 4, 2, 8); const hp = hull.attributes.position;
-  for (let i = 0; i < hp.count; i++) { const z = hp.getZ(i), y = hp.getY(i); if (z > 3.2 && y > 0) hp.setZ(i, z - (z - 3.2) * 0.9); if (z > 4 && y < 0) hp.setY(i, y + 0.25); }
+  for (let i = 0; i < hp.count; i++) { const z = hp.getZ(i), y = hp.getY(i), x = hp.getX(i); if (z > 3.2 && y > 0) hp.setZ(i, z - (z - 3.2) * 0.9); if (z > 4 && y < 0) hp.setY(i, y + 0.25); if (y > 0 && Math.abs(x) > 1.5) hp.setY(i, y - 0.12); if (z < -4.5 && y > 0) hp.setZ(i, z + 0.2); }
   hull.computeVertexNormals(); const body = add(hull, paint, 0, 1.25, 0);
   for (const s of [-1, 1]) { add(new THREE.BoxGeometry(0.7, 1.0, 9.6), dark, s * 1.65, 0.6, 0); add(new THREE.BoxGeometry(0.08, 0.55, 9.2), paint, s * 2.0, 1.25, 0); }
   const wheels = []; const rw = new THREE.CylinderGeometry(0.42, 0.42, 0.5, 14).rotateZ(Math.PI / 2);
@@ -232,6 +232,26 @@ function makeTank() {
   const gun = new THREE.Group(); gun.position.set(0, 0.45, 1.6); turret.add(gun);
   add(new THREE.CylinderGeometry(0.13, 0.16, 5.4, 10).rotateX(Math.PI / 2).translate(0, 0, 2.7), m.dark, 0, 0, 0, gun); add(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 10).rotateX(Math.PI / 2).translate(0, 0, 5.2), m.dark, 0, 0, 0, gun);
   add(new THREE.CylinderGeometry(0.35, 0.35, 0.4, 10), dark, 0.55, 0.95, -0.4, turret); add(new THREE.BoxGeometry(0.1, 0.6, 0.1), m.dark, -0.7, 1.15, -1.0, turret);
+  // detail: drive sprockets and idlers, return rollers, a track-link texture on the run, turret bustle and
+  // gun mantlet, commander's cupola with a hatch, smoke dischargers, stowage bins, fuel drums, antennas, tow hooks
+  const steel = new THREE.MeshStandardMaterial({ color: 0x3a3c36, roughness: 0.55, metalness: 0.65 });
+  const trackTex = (() => { const c = document.createElement('canvas'); c.width = 16; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#1c1d1a'; x.fillRect(0, 0, 16, 64); for (let i = 0; i < 8; i++) { x.fillStyle = '#34352f'; x.fillRect(0, i * 8, 16, 5); x.fillStyle = '#4a4b44'; x.fillRect(2, i * 8 + 1, 12, 1.5); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 14); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const trackM = new THREE.MeshStandardMaterial({ map: trackTex, roughness: 0.95, metalness: 0.3 });
+  for (const sx of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.62, 0.08, 9.0), trackM, sx * 1.65, 0.04, 0); add(new THREE.BoxGeometry(0.62, 0.08, 7.6), trackM, sx * 1.65, 1.02, 0);
+    for (const z of [-4.35, 4.3]) { const sp = new THREE.Group(); sp.position.set(sx * 1.65, 0.62, z); const g = new THREE.CylinderGeometry(0.42, 0.42, 0.56, 12).rotateZ(Math.PI / 2); sp.add(new THREE.Mesh(g, steel)); for (let k = 0; k < 6; k++) { const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.12, 0.12), steel); t2.rotation.x = k / 6 * Math.PI; sp.add(t2); } root.add(sp); wheels.push(sp); }
+    for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 8).rotateZ(Math.PI / 2), steel, sx * 1.65, 0.93, -2.4 + i * 2.4);
+    add(new THREE.BoxGeometry(0.06, 0.18, 9.4), paint, sx * 2.02, 1.62, 0);
+    add(new THREE.BoxGeometry(0.55, 0.42, 1.5), paint, sx * 1.35, 2.0, -3.2); add(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12).rotateX(Math.PI / 2), dark, sx * 0.9, 1.55, -4.85);
+    for (let k = 0; k < 4; k++) add(new THREE.CylinderGeometry(0.06, 0.06, 0.28, 8).rotateX(-0.9), dark, sx * (1.25 + k * 0.08), 0.82, 0.9 - k * 0.12, turret);
+    add(new THREE.BoxGeometry(0.16, 0.12, 0.3), steel, sx * 1.1, 0.75, 4.75);
+  }
+  add(new THREE.BoxGeometry(2.6, 0.62, 1.4), paint, 0, 0.45, -2.1, turret); add(new THREE.BoxGeometry(2.8, 0.3, 1.2), dark, 0, 0.3, -2.75, turret);
+  add(new THREE.BoxGeometry(1.0, 0.7, 0.5), paint, 0, 0.42, 1.55, turret);
+  const cup = new THREE.CylinderGeometry(0.42, 0.46, 0.32, 14); add(cup, paint, -0.55, 1.0, -0.6, turret); const hatch = add(new THREE.CylinderGeometry(0.38, 0.38, 0.06, 14), steel, -0.55, 1.2, -0.95, turret); hatch.rotation.x = -1.2;
+  add(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 6).rotateX(Math.PI / 2), m.dark, -0.55, 1.28, -0.2, turret);
+  add(new THREE.CylinderGeometry(0.012, 0.012, 2.6, 4), m.dark, 0.95, 1.9, -2.3, turret); add(new THREE.CylinderGeometry(0.012, 0.012, 2.0, 4), m.dark, -0.95, 1.6, -2.4, turret);
+  add(new THREE.CylinderGeometry(0.2, 0.2, 0.8, 10).rotateX(Math.PI / 2).translate(0, 0, 2.6), m.dark, 0, 0, 0, gun);   // fume extractor
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(5, 12), m.shadow); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.04; sh.renderOrder = -1; root.add(sh);
   const beam = new THREE.Object3D(); tilt.add(beam);
   return { root, tilt, wheels, steer: [], paint, bar: null, spec: d, body, beam, base: hull.attributes.position.array.slice(), turret, gun, tank: true };
