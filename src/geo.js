@@ -86,8 +86,10 @@ export const Geo = {
   urbanLL(lat, lon) {
     let u = 0, tier = 0, city = null;
     this.citiesNear(lat, lon, c => {
-      const r = this.cityRadiusKm(c[3]), d = this.distKm(lat, lon, c[1], c[2]);
-      if (d > r) return; const f = 1 - smooth(0.08 * r, r, d);
+      // the core (cityRadiusKm), then suburbs that thin out to about 2.4x as far: low-rise streets, then fields
+      const r = this.cityRadiusKm(c[3]), R = r * (c[3] > 1e6 ? 3.1 : c[3] > 2e5 ? 2.4 : 1.8), d = this.distKm(lat, lon, c[1], c[2]);
+      const n = fbm(lon * 28 + c[2], lat * 28 + c[1], 3), Rn = R * (0.6 + n * 0.9);
+      if (d > Rn) return; const f = d < r ? 1 - smooth(0.08 * r, r, d) * 0.62 : 0.38 * (1 - smooth(r, Math.max(r * 1.05, Rn), d)) * (0.7 + n * 0.5);
       if (f > u) { u = f; tier = this.cityTier(c[3]); city = c; }
     });
     return { u, tier, city };
@@ -104,8 +106,17 @@ export const Geo = {
     const a = this.urbanCorner(cx, cz).u, b = this.urbanCorner(cx + 1, cz).u, c = this.urbanCorner(cx, cz + 1).u, d = this.urbanCorner(cx + 1, cz + 1).u;
     return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
   },
-  // terrain height in metres above sea level at a local position
+  // flat pads laid under military bases and camps (local coords for the current origin): the ground inside each
+  // rectangle sits at its height h, blending back into the hills over 'b' metres, so nothing floats or sinks there
+  pads: [], padK: '',
+  addPad(id, x0, z0, x1, z1, h, b) { const k = this.ox + ',' + this.oz; if (this.padK !== k) { this.pads = []; this.padK = k; } if (this.pads.some(p => p.id === id)) return false; this.pads.push({ id, x0, z0, x1, z1, h, b }); return true; },
   height(x, z) {
+    let h = this.height0(x, z);
+    if (this.pads.length && this.padK === this.ox + ',' + this.oz) for (const p of this.pads) { const dx = Math.max(p.x0 - x, 0, x - p.x1), dz = Math.max(p.z0 - z, 0, z - p.z1); if (dx > p.b || dz > p.b) continue; const d = Math.hypot(dx, dz); if (d < p.b) h = p.h + (h - p.h) * smooth(0, p.b, d); }
+    return h;
+  },
+  // terrain height in metres above sea level at a local position
+  height0(x, z) {
     if (City.active) {
       const c = City.active, pad = 600, out = Math.max(c.x0 - x, x - c.x1, c.z0 - z, z - c.z1);
       const ch = (x, z) => { const l = City.landAt(x, z); if (l > 0.999 || (l > 0.05 && City.onRoad(x, z))) return BASE; return -3.2 + (BASE + 3.2) * smooth(0.3, 0.7, l); };

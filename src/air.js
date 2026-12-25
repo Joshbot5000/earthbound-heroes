@@ -97,7 +97,7 @@ export class Air {
         const hm = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.8).rotateX(Math.PI / 2), head); hm.position.set(mx, 25.95, mz); grp.add(hm);
         const pm = new THREE.Mesh(new THREE.PlaneGeometry(130, 130).rotateX(-Math.PI / 2), pool); pm.position.set(mx, 0.3, mz); pm.renderOrder = 2; grp.add(pm); } }
     for (const [mat, list] of parts) { const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.receiveShadow = true; mesh.castShadow = mat !== m.runway && mat !== m.apron && mat !== m.grass; grp.add(mesh); }
-    grp.position.set(x, g0, z); grp.rotation.y = hd; G.scene.add(grp); for (const s of solids) G.world.dyn.push(s);
+    grp.position.set(x, g0, z); grp.rotation.y = hd; G.scene.add(grp); G.meshSolids && G.meshSolids.add(grp); for (const s of solids) G.world.dyn.push(s);
     // aircraft parked on the apron, nose toward the runway
     const craft = [], toW = (lx, lz) => [x + lx * Math.cos(hd) + lz * Math.sin(hd), z - lx * Math.sin(hd) + lz * Math.cos(hd)];
     const trims = [0x1a3a6a, 0x6a1a1a, 0x1a1a1a, 0x8a6a1a];
@@ -270,30 +270,29 @@ export class Air {
   weapons(c, dt, I) {
     const T = c.T, W = G.weapons, assist = G.settings ? G.settings.assist !== false : true; c.fireT = (c.fireT || 0) - dt; c.mslT = (c.mslT || 0) - dt; c.flareT = (c.flareT || 0) - dt;
     const f = this.forward(c, _g);
-    // missile mode (Q / MSL toggles it): the view goes to the cockpit and the seeker must hold a target in its circle
-    // until it locks (the growl turns to a solid tone). Only a locked missile can be fired; FIRE launches it.
-    if (I.hit.p1) { c.mslMode = !c.mslMode; c.lockK = 0; c.seek = null; const P = G.player; if (c.mslMode) { c.wasCockpit = !!P.cockpit; if (!T.heli) P.cockpit = true; G.ui.toast('Missiles armed', 'Hold a target in the circle until it locks, then FIRE'); } else { if (!T.heli) P.cockpit = !!c.wasCockpit; G.ui.toast('Guns'); } }
-    if (c.mslMode) this.seeker(c, f, dt); else { c.lock = null; c.lockK = 0; }
+    // the seeker is always on: any enemy near the nose locks in about half a second (the growl turns to a solid tone)
+    this.seeker(c, f, dt);
     // machine gun on every aircraft (a heavy cannon on military ones): hold FIRE
-    if (I.down.attack && c.fireT <= 0 && !c.mslMode) {
+    if (I.down.attack && c.fireT <= 0) {
       c.fireT = T.cannon ? 0.065 : 0.085; const side = (c.side = -(c.side || 1)), muzzle = _v.set(side * (T.heli ? 0 : 1.1), T.heli ? -1.1 : 0.2, T.heli ? 2.8 : 5.5).applyQuaternion(c.root.quaternion).add(c.pos);
       // aim assist: bullets bend onto a locked enemy close to the gunsight, leading it
       // aim help: rounds bend onto the enemy nearest the gunsight, leading it by its speed (the pipper on the HUD shows where)
-      const dir = _h.copy(f), gt = this.gunTarget(c, f); if (gt) { _i.subVectors(gt.pos, muzzle); const d = _i.length(); _i.addScaledVector(gt.vel || _z, d / 1000).normalize(); if (_i.dot(f) > (assist ? 0.975 : 0.992)) dir.lerp(_i, assist ? 0.9 : 0.6).normalize(); }
+      const dir = _h.copy(f), gt = this.gunTarget(c, f); if (gt) { _i.subVectors(gt.pos, muzzle); const d = _i.length(); _i.addScaledVector(gt.vel || _z, d / 1000).normalize(); if (_i.dot(f) > (assist ? 0.988 : 0.995) || (assist && d < 600 && _i.dot(f) > 0.975)) dir.copy(_i); else if (_i.dot(f) > (assist ? 0.96 : 0.985)) dir.lerp(_i, assist ? 0.85 : 0.5).normalize(); }
       dir.x += (Math.random() - 0.5) * 0.008; dir.y += (Math.random() - 0.5) * 0.008; dir.normalize();
-      let h = W.trace(muzzle, dir, 1000); const foe = this.rayFoe(muzzle, dir, h.t); const dmg = T.cannon ? 22 : 12;
+      let h = W.trace(muzzle, dir, 1200); const foe = this.rayFoe(muzzle, dir, h.t, assist ? 1.7 : 1.15); const dmg = T.cannon ? 26 : 16;
       if (foe) { this.hitFoe(foe.e, dmg); h = { type: 'air', t: foe.t, p: muzzle.clone().addScaledVector(dir, foe.t) }; G.vfx.emit('spark', h.p, { n: 10, speed: 10, life: 0.3, size: 0.15 }); G.ui.hitmarker(foe.e.dead, false); }
       else if (h.type !== 'none') W.impact({ id: 'cannon', dmg: T.cannon ? 60 : 30, knock: 3 }, h, dir, muzzle, false);
       if (h.type === 'world' && T.cannon && Math.random() < 0.4) G.ents.blast(h.p, 2.5, 30, 4);
       G.vfx.tracer(muzzle, h.type === 'none' ? muzzle.clone().addScaledVector(dir, 600) : h.p, 0xffd27a, T.cannon ? 0.09 : 0.06); G.vfx.emit('glow', muzzle, { n: 1, speed: 0, life: 0.05, size: 0.9, color: 0xffc060 });
       if (Math.random() < 0.5) G.audio.gun && G.audio.gun(T.cannon ? 'rifle' : 'smg', c.pos); G.wanted.crime(0.01);
     }
-    // missiles on Q / MSL: they home in on whatever is locked
-    if (c.mslMode && I.hit.attack && c.mslT <= 0 && !c.lock && T.missiles === 'homing') { G.audio.deny && G.audio.deny(); G.ui.toast('No lock', 'Keep the target inside the circle until it turns red'); }
-    if (c.mslMode && I.hit.attack && c.mslT <= 0 && (c.lock || T.missiles !== 'homing')) { c.mslT = T.military ? 0.7 : 1.1; const s = (c.side = -(c.side || 1));
+    // missiles on Q / MSL (one press, one missile): they home in on the locked enemy, or the one nearest the nose
+    if (I.hit.p1 && c.mslT > 0) G.audio.deny && G.audio.deny();
+    if (I.hit.p1 && c.mslT <= 0) { c.mslT = T.military ? 0.7 : 1.1; const s = (c.side = -(c.side || 1));
       const from = _v.set(s * (T.heli ? 1.9 : T.military ? 3.5 : 2.5), -0.6, T.heli ? 1.5 : 0).applyQuaternion(c.root.quaternion).add(c.pos).clone();
       const m = W.rocketMesh(!T.military); m.scale.setScalar(T.military ? 2.2 : 1.6); m.position.copy(from); m.lookAt(_h.copy(from).add(f)); G.scene.add(m);
-      W.projectiles.push({ w: { kind: 'rocket', speed: T.military ? 340 : 260, blast: T.military ? 10 : 8, dmg: T.military ? 240 : 180, id: 'airmissile' }, m, vel: f.clone().multiplyScalar(150).add(c.vel), life: 9, bounces: 0, age: 0.3, prev: from.clone(), homing: c.lock || null, turn: assist ? 7 : 4 });
+      W.projectiles.push({ w: { kind: 'rocket', speed: T.military ? 340 : 260, blast: T.military ? 10 : 8, dmg: T.military ? 240 : 180, id: 'airmissile' }, m, vel: f.clone().multiplyScalar(150).add(c.vel), life: 9, bounces: 0, age: 0.3, prev: from.clone(), homing: c.lock || (c.seek && c.seekA < 0.45 ? c.seek : null), turn: assist ? 8 : 5 });
+      if (!c.lock && !c.seek) G.ui.toast('No target', 'Missile fired straight ahead');
       G.audio.gun && G.audio.gun('rocket', c.pos); }
     // flares: R / FLARE throws every incoming missile off your tail
     if (I.hit.p2 && c.flareT <= 0) { c.flareT = 7; for (let k = 0; k < 8; k++) G.vfx.emit('glow', _v.copy(c.pos).add(_h.set((Math.random() - 0.5) * 3, -1, (Math.random() - 0.5) * 3)), { n: 1, speed: 6, life: 2.5, size: 1.2, color: 0xfff0b0, grav: 4 });
@@ -303,24 +302,26 @@ export class Air {
   targets() { const cand = this.foes.filter(e => !e.dead && e.kind !== 'sam'); const h = G.wanted.heli; if (h && !h.down) cand.push(h); return cand; }
   gunTarget(c, f) { let best = null, bs = 0.97; for (const e of this.targets()) { _i.subVectors(e.pos, c.pos); const d = _i.length(); if (d > 1400) continue; const dot = _i.dot(f) / d; if (dot > bs) { bs = dot; best = e; } } c.gunTgt = best; return best; }
   seeker(c, f, dt) {
-    const assist = G.settings ? G.settings.assist !== false : true, cone = assist ? 0.1 : 0.065, gimbal = 0.42;
+    const assist = G.settings ? G.settings.assist !== false : true, cone = assist ? 0.3 : 0.18, gimbal = 0.95;
     // keep a lock while the target stays inside the seeker's gimbal; otherwise look for the target nearest the circle
-    if (c.lock && !c.lock.dead && !c.lock.down) { _i.subVectors(c.lock.pos, c.pos); const d = _i.length(); if (d > 3200 || _i.dot(f) / d < Math.cos(gimbal)) { c.lock = null; c.lockK = 0; G.ui.toast('Lock lost'); } }
+    if (c.lock && !c.lock.dead && !c.lock.down) { _i.subVectors(c.lock.pos, c.pos); const d = _i.length(); if (d > 3200 || _i.dot(f) / d < Math.cos(gimbal)) { c.lock = null; c.lockK = 0; } }
     else c.lock = null;
     if (!c.lock) {
-      let best = null, ba = 0.6; for (const e of this.targets()) { _i.subVectors(e.pos, c.pos); const d = _i.length(); if (d > 3000 || d < 60) continue; const a = Math.acos(clamp(_i.dot(f) / d, -1, 1)); if (a < ba) { ba = a; best = e; } }
+      let best = null, ba = 0.8; for (const e of this.targets()) { _i.subVectors(e.pos, c.pos); const d = _i.length(); if (d > 3000 || d < 60) continue; const a = Math.acos(clamp(_i.dot(f) / d, -1, 1)); if (a < ba) { ba = a; best = e; } }
+      c.seekA = ba;
       if (best !== c.seek) c.lockK = 0; c.seek = best;
-      if (best && ba < cone) { c.lockK = Math.min(1, (c.lockK || 0) + dt / 1.1); if (c.lockK >= 1) { c.lock = best; G.audio.tone && G.audio.tone(1760, 0.25, 'square', 0.05); } } else c.lockK = Math.max(0, (c.lockK || 0) - dt * 1.6);
+      if (best && ba < cone) { c.lockK = Math.min(1, (c.lockK || 0) + dt / 0.45); if (c.lockK >= 1) { c.lock = best; G.audio.tone && G.audio.tone(1760, 0.25, 'square', 0.05); } } else c.lockK = Math.max(0, (c.lockK || 0) - dt * 1.6);
     }
     // the seeker growl: ticks faster as it locks, a steady tone once locked
-    c.toneT = (c.toneT || 0) - dt; if (c.toneT <= 0) { if (c.lock) { c.toneT = 0.12; G.audio.tone && G.audio.tone(1500, 0.1, 'sine', 0.035); } else if (c.seek && c.lockK > 0) { c.toneT = 0.32 - c.lockK * 0.22; G.audio.tone && G.audio.tone(700 + c.lockK * 500, 0.06, 'sine', 0.03); } else { c.toneT = 0.5; G.audio.tone && G.audio.tone(380, 0.05, 'sine', 0.015); } }
+    c.toneT = (c.toneT || 0) - dt; if (c.toneT <= 0) { if (c.lock) { c.toneT = 0.12; G.audio.tone && G.audio.tone(1500, 0.1, 'sine', 0.035); } else if (c.seek && c.lockK > 0) { c.toneT = 0.32 - c.lockK * 0.22; G.audio.tone && G.audio.tone(700 + c.lockK * 500, 0.06, 'sine', 0.03); } else c.toneT = 0.5; }
   }
   // the first enemy aircraft along a ray (sphere test), for cannon fire
-  rayFoe(o, d, max) { let best = null; for (const e of this.foes) { if (e.dead) continue; _i.subVectors(e.pos, o); const t = _i.dot(d); if (t < 0 || t > max) continue; if (_i.lengthSq() - t * t < e.rad * e.rad && (!best || t < best.t)) best = { e, t }; } return best; }
+  rayFoe(o, d, max, k = 1) { let best = null; const H = G.wanted && G.wanted.heli; for (const e of H && !H.down ? [...this.foes, H] : this.foes) { if (e.dead) continue; _i.subVectors(e.pos, o); const t = _i.dot(d); if (t < 0 || t > max) continue; const rr = (e.rad || 7) * k; if (_i.lengthSq() - t * t < rr * rr && (!best || t < best.t)) best = { e, t }; } return best; }
   // anything that blows up near an enemy aircraft hurts it
   blast(p, w) { for (const e of this.foes) if (!e.dead && e.pos.distanceTo(p) < (w.blast || 6) + e.rad) this.hitFoe(e, (w.dmg || 100) * (w.enemy ? 0 : 1.1)); }
   proximity(p, r) { for (const e of this.foes) if (!e.dead && e.pos.distanceTo(p) < r + e.rad - 7) return e; return null; }
   hitFoe(e, d) {
+    if (G.wanted && e === G.wanted.heli) { G.wanted.hitHeli(d * 0.8); return; }
     if (e.dead || !d) return; e.hp -= d; e.hitT = 0.2; G.wanted.crime(0.25);   // shooting at the military raises the stakes
     if (e.hp <= 0) { e.dead = true; e.fall = e.vel ? e.vel.clone() : _f.set(0, 0, 0).clone(); G.fx.explosion(e.pos.clone(), e.kind === 'sam' ? 1.6 : 2); G.audio.boom && G.audio.boom(e.pos); G.ui.hitmarker(true, false); G.wanted.crime(2.6);
       if (G.events) G.events.pay(e.pay, e.title + ' destroyed'); if (G.stats) G.stats.defeated++; }

@@ -7,6 +7,7 @@ import { City } from './city.js';
 import { Landmarks } from './landmarks.js';
 import { WEAPONS, BY_ID, DEFAULT_LOADOUT } from './weapons.js';
 import { dragLook } from './touchui.js';
+import { MapTiles } from './maptiles.js';
 
 const $ = id => document.getElementById(id);
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'dn', ArrowDown: 'dn', KeyA: 'lf', ArrowLeft: 'lf', KeyD: 'rt', ArrowRight: 'rt', Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint',
@@ -248,7 +249,7 @@ export class UI {
     const st = $('stars'); for (let i = 0; i < 6; i++) st.children[i].className = i < w.level ? (i === 5 ? 'on six' : 'on') : ''; st.className = w.state === 'search' ? 'search' : ''; st.style.display = w.level ? 'flex' : 'none';
     const air = p.mode === 'air', car = p.mode === 'car'; document.body.classList.toggle('flying', air && !!p.craft); $('speedo').style.display = car || air ? 'block' : 'none'; if (car) $('speedo').firstChild.textContent = Math.round(Math.abs(p.car.vf) * 3.6); else if (air && p.craft) $('speedo').firstChild.textContent = Math.round(p.craft.speed * 3.6) + ' · ' + Math.round(p.craft.pos.y - G.world.groundAt(p.craft.pos.x, p.craft.pos.z)) + 'm';
     const job = p.mode === 'foot' && G.missions && !G.missions.active && G.missions.near(p.pos), shop = !job && p.mode === 'foot' && G.shop && G.shop.near(p.pos), plane = p.mode === 'foot' && G.air && G.air.nearest(p.pos, 9), near = !car && !air && (job || shop || plane || p.nearestCar()), pr = $('prompt'); $('t-use').style.display = (near || car || air) ? 'grid' : 'none'; this.btnLabel('t-use', car || air ? 'EXIT' : job ? 'START' : shop ? 'SHOP' : plane ? 'FLY' : 'CAR'); this.layoutTouch && this.layoutTouch();
-    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out    V · Cockpit view    Shift · Boost' + (p.craft && p.craft.T.cannon ? '    Q · Missile mode (lock, then click)    R · Flares' : '') + '    X · Barrel roll'             : car ? 'F · Leave car    E · Leap out' : job ? `F · Start ${job.kind.toUpperCase()} contract` : shop ? `F · Enter ${shop.kind === 'gun' ? 'gun' : 'clothes'} shop` : plane ? 'F · Steal aircraft' : 'F · Drive';
+    pr.style.display = (near || car || air) && !this.touch ? 'block' : 'none'; pr.textContent = air ? 'F · Bail out    V · Cockpit view    Shift · Boost' + (p.craft && p.craft.T.cannon ? '    Q · Missile (locks on by itself)    R · Flares' : '') + '    X · Barrel roll'             : car ? 'F · Leave car    E · Leap out' : job ? `F · Start ${job.kind.toUpperCase()} contract` : shop ? `F · Enter ${shop.kind === 'gun' ? 'gun' : 'clothes'} shop` : plane ? 'F · Steal aircraft' : 'F · Drive';
     const lat = Geo.toLat(p.pos.z), lon = Geo.toLon(p.pos.x), nc = Geo.nearestCity(lat, lon), c = nc.city, sea = Geo.land(lat, lon) < 0.5;
     const inCity = c && nc.km < Geo.cityRadiusKm(c[3]);
     const real = City.inside(p.pos.x, p.pos.z), street = real ? City.roadName(p.pos.x, p.pos.z) : '', lm = Landmarks.nearest(p.pos.x, p.pos.z, 160);
@@ -278,14 +279,14 @@ export class UI {
     bar(H * 0.62 + 30, c.fuel, c.boosting ? '#ffb040' : 'rgba(255,170,60,.85)', 'BOOST'); bar(H * 0.62 + 44, c.hp / c.T.hp, c.hp < c.T.hp * 0.3 ? '#ff4040' : green, 'HULL');
     // missile lock box on the target, and arrows to every enemy aircraft
     // gun pipper: where to put the sight so the rounds meet the target nearest the nose
-    if (!c.mslMode && c.gunTgt) { const gt = c.gunTgt, dd = gt.pos.distanceTo(c.pos), lead = proj(gt.pos.clone().addScaledVector(gt.vel || new THREE.Vector3(), dd / 1000)); if (lead) { x.strokeStyle = '#ffe060'; x.lineWidth = 2; x.beginPath(); x.arc(lead[0], lead[1], 9, 0, 7); x.stroke(); x.beginPath(); x.arc(lead[0], lead[1], 1.8, 0, 7); x.fillStyle = '#ffe060'; x.fill(); } }
+    if (c.gunTgt) { const gt = c.gunTgt, dd = gt.pos.distanceTo(c.pos), lead = proj(gt.pos.clone().addScaledVector(gt.vel || new THREE.Vector3(), dd / 1000)); if (lead) { x.strokeStyle = '#ffe060'; x.lineWidth = 2; x.beginPath(); x.arc(lead[0], lead[1], 9, 0, 7); x.stroke(); x.beginPath(); x.arc(lead[0], lead[1], 1.8, 0, 7); x.fillStyle = '#ffe060'; x.fill(); } }
     // missile seeker: the circle the target must sit in, a growing ring while it locks, a red box once locked
-    if (c.mslMode) { const sc = proj(c.pos.clone().addScaledVector(f, 600)), rr = H * 0.5 / Math.tan(cam.fov * Math.PI / 360) * Math.tan(G.settings && G.settings.assist === false ? 0.065 : 0.1);
+    if (c.seek || c.lock) { const sc = proj(c.pos.clone().addScaledVector(f, 600)), rr = H * 0.5 / Math.tan(cam.fov * Math.PI / 360) * Math.tan(G.settings && G.settings.assist === false ? 0.18 : 0.3);
       if (sc) { x.strokeStyle = c.lock ? '#ff4040' : 'rgba(255,255,255,.85)'; x.lineWidth = 2; x.setLineDash(c.lock ? [] : [6, 5]); x.beginPath(); x.arc(sc[0], sc[1], rr, 0, 7); x.stroke(); x.setLineDash([]); }
       const tg = c.lock || c.seek; if (tg) { const s2 = proj(tg.pos); if (s2) { const R2 = c.lock ? 20 : 15; x.strokeStyle = c.lock ? '#ff3030' : '#ffd040'; x.lineWidth = c.lock ? 3 : 2; x.beginPath(); x.moveTo(s2[0], s2[1] - R2); x.lineTo(s2[0] + R2, s2[1]); x.lineTo(s2[0], s2[1] + R2); x.lineTo(s2[0] - R2, s2[1]); x.closePath(); x.stroke();
         if (!c.lock && c.lockK > 0) { x.beginPath(); x.arc(s2[0], s2[1], R2 + 7, -Math.PI / 2, -Math.PI / 2 + c.lockK * Math.PI * 2); x.stroke(); }
-        x.fillStyle = x.strokeStyle; x.font = '800 12px system-ui'; x.textAlign = 'center'; x.fillText(c.lock ? 'LOCKED · FIRE' : c.lockK > 0 ? 'LOCKING' : '', s2[0], s2[1] - R2 - 8); } }
-      x.font = '800 13px system-ui'; x.textAlign = 'center'; x.fillStyle = c.lock ? '#ff5050' : '#fff'; x.fillText(c.lock ? 'MSL  LOCKED' : c.seek ? 'MSL  SEEKING' : 'MSL  NO TARGET', W / 2, H * 0.18); }
+        x.fillStyle = x.strokeStyle; x.font = '800 12px system-ui'; x.textAlign = 'center'; x.fillText(c.lock ? 'LOCKED · MSL' : c.lockK > 0 ? 'LOCKING' : '', s2[0], s2[1] - R2 - 8); } }
+      x.font = '800 13px system-ui'; x.textAlign = 'center'; x.fillStyle = c.lock ? '#ff5050' : '#fff'; x.fillText(c.lock ? 'LOCKED  ·  PRESS MSL / Q' : 'MSL  SEEKING', W / 2, H * 0.18); }
     for (const e of G.air.foes) { if (e.dead) continue; const s = proj(e.pos), dist = Math.round(e.pos.distanceTo(c.pos)); if (s && s[0] > 0 && s[0] < W && s[1] > 0 && s[1] < H) { x.strokeStyle = 'rgba(255,90,90,.85)'; x.lineWidth = 1.5; const r = 14; x.strokeRect(s[0] - r, s[1] - r, r * 2, r * 2); x.fillStyle = x.strokeStyle; x.font = '700 11px system-ui'; x.textAlign = 'center'; x.fillText(dist + ' m', s[0], s[1] + r + 13); }
       else { const v = e.pos.clone().applyMatrix4(cam.matrixWorldInverse), ang = Math.atan2(-v.y, v.x), rr = Math.min(W, H) * 0.42; x.save(); x.translate(W / 2 + Math.cos(ang) * rr, H / 2 + Math.sin(ang) * rr); x.rotate(ang); x.fillStyle = '#ff5050'; x.beginPath(); x.moveTo(14, 0); x.lineTo(-6, -9); x.lineTo(-6, 9); x.fill(); x.restore(); } }
     // incoming missiles: a flashing warning, the range of the closest, and an arrow at the screen edge for each one
@@ -320,19 +321,26 @@ export class UI {
     const p = G.player, px = p.pos.x, pz = p.pos.z, Rx = W / 2 / k, Rz = H / 2 / k, R = Math.max(Rx, Rz), T = (wx, wz) => [W / 2 + (wx - cx) * k, H / 2 + (wz - cz) * k];
     x.clearRect(0, 0, W, H); x.save(); if (round) { x.beginPath(); x.arc(W / 2, H / 2, W / 2, 0, 7); x.clip(); }
     const real = City.active && City.inside(cx, cz), ch = G.world.chunkAt(cx, cz), urban = ch && ch.urban;
-    x.fillStyle = Geo.height(cx, cz) < 0 ? '#0d2a44' : real || urban ? '#3b3f47' : '#22301f'; x.fillRect(0, 0, W, H);
-    if (!real && !round) { // open land: shade by height so hills and coast read
-      const st = Math.max(6, 6 / k); for (let gz = -Rz; gz < Rz; gz += st) for (let gx = -Rx; gx < Rx; gx += st) { const h = Geo.height(cx + gx, cz + gz); x.fillStyle = h < 0 ? '#0f3352' : `hsl(${100 - Math.min(60, h / 30)},${Math.max(10, 28 - h / 80)}%,${Math.min(40, 16 + h / 60)}%)`; x.fillRect(W / 2 + gx * k, H / 2 + gz * k, st * k + 0.8, st * k + 0.8); } }
-    if (real) {
-      const C = City.active, st = Math.max(3, (round ? 2.2 : 4) / k); for (let gz = -Rz; gz < Rz; gz += st) for (let gx = -Rx; gx < Rx; gx += st) { const m = City.maskAt(cx + gx, cz + gz); if (m === 1 || m === 6) continue; x.fillStyle = m === 0 ? '#163a5a' : m === 3 ? '#8a7a50' : '#2f5a2a'; x.fillRect(W / 2 + gx * k, H / 2 + gz * k, st * k + 0.6, st * k + 0.6); }
-      const Rr = C.r; x.strokeStyle = round ? '#6a6f78' : '#9aa0aa'; x.lineCap = 'round'; x.lineJoin = 'round';
-      for (let gx = Math.floor((cx - Rx) / 192); gx <= Math.floor((cx + Rx) / 192); gx++) for (let gz = Math.floor((cz - Rz) / 192); gz <= Math.floor((cz + Rz) / 192); gz++) for (const e of C.eHome.get(gx + ',' + gz) || []) { const w = [0, 15, 13, 11.5, 10, 8.5, 7, 6, 4.5, 0, 6, 2.6, 2.6][Rr.cls[e]]; if (!w) continue; x.lineWidth = Math.max(1, w * k); x.beginPath(); for (let j = Rr.ps[e]; j < Rr.ps[e + 1]; j++) { const [a, b] = T(Rr.v[j * 2], Rr.v[j * 2 + 1]); j === Rr.ps[e] ? x.moveTo(a, b) : x.lineTo(a, b); } x.stroke(); }
-    } else if (urban || (!round && Geo.urban(cx, cz) > 0.2)) { x.fillStyle = '#23262c'; for (let gx = Math.floor((cx - Rx) / BLOCK); gx <= Math.ceil((cx + Rx) / BLOCK); gx++) for (let gz = Math.floor((cz - Rz) / BLOCK); gz <= Math.ceil((cz + Rz) / BLOCK); gz++) { if (!round && Geo.urban(gx * BLOCK, gz * BLOCK) < 0.2) continue; const [a, b] = T(gx * BLOCK + 7, gz * BLOCK + 7); x.fillRect(a, b, (BLOCK - 14) * k, (BLOCK - 14) * k); } }
-    // buildings: a soft drop shadow, then the footprint shaded by height (taller = lighter), with a crisp outline on the big map
-    const bldg = (dx, dz, shade) => G.world.forBoxes(cx - Rx, cz - Rz, cx + Rx, cz + Rz, b => { if (b.bridge) return; const h = b.maxy - b.miny; x.fillStyle = shade ? 'rgba(0,0,0,0.35)' : `hsl(220,${round ? 10 : 12}%,${Math.min(78, 50 + h * 0.35)}%)`;
-      if (b.rings) { x.beginPath(); for (const r of b.rings) for (let i = 0; i < r.length; i += 2) { const [a, c] = T(r[i], r[i + 1]); i ? x.lineTo(a + dx, c + dz) : x.moveTo(a + dx, c + dz); } x.fill('evenodd'); if (!round && !shade && k > 0.5) { x.strokeStyle = 'rgba(255,255,255,0.25)'; x.lineWidth = 1; x.stroke(); } return; }
-      const [a, c] = T(b.minx, b.minz); x.fillRect(a + dx, c + dz, (b.maxx - b.minx) * k, (b.maxz - b.minz) * k); });
-    if (!round) bldg(Math.max(1.5, 3 * k), Math.max(1.5, 3 * k), true); bldg(0, 0, false);
+    if (!round) {
+      // the big map: cached tiles of terrain, the whole city and the towns around it; loaded buildings on top when zoomed in
+      this.lmMissing = this.tiles.draw(x, W, H, cx, cz, k);
+      if (k > 0.35) G.world.forBoxes(cx - Rx, cz - Rz, cx + Rx, cz + Rz, b => { if (b.bridge || b.bid !== undefined) return; const h = b.maxy - b.miny; x.fillStyle = `hsl(220,12%,${Math.min(80, 52 + h * 0.35)}%)`;
+        if (b.rings) { x.beginPath(); for (const r of b.rings) for (let i = 0; i < r.length; i += 2) { const [a, c] = T(r[i], r[i + 1]); i ? x.lineTo(a, c) : x.moveTo(a, c); } x.fill('evenodd'); } else { const [a, c] = T(b.minx, b.minz); x.fillRect(a, c, (b.maxx - b.minx) * k, (b.maxz - b.minz) * k); } });
+    } else {
+      x.fillStyle = Geo.height(cx, cz) < 0 ? '#0d2a44' : real || urban ? '#3b3f47' : '#22301f'; x.fillRect(0, 0, W, H);
+      if (!real && !round) { // open land: shade by height so hills and coast read
+        const st = Math.max(6, 6 / k); for (let gz = -Rz; gz < Rz; gz += st) for (let gx = -Rx; gx < Rx; gx += st) { const h = Geo.height(cx + gx, cz + gz); x.fillStyle = h < 0 ? '#0f3352' : `hsl(${100 - Math.min(60, h / 30)},${Math.max(10, 28 - h / 80)}%,${Math.min(40, 16 + h / 60)}%)`; x.fillRect(W / 2 + gx * k, H / 2 + gz * k, st * k + 0.8, st * k + 0.8); } }
+      if (real) {
+        const C = City.active, st = Math.max(3, (round ? 2.2 : 4) / k); for (let gz = -Rz; gz < Rz; gz += st) for (let gx = -Rx; gx < Rx; gx += st) { const m = City.maskAt(cx + gx, cz + gz); if (m === 1 || m === 6) continue; x.fillStyle = m === 0 ? '#163a5a' : m === 3 ? '#8a7a50' : '#2f5a2a'; x.fillRect(W / 2 + gx * k, H / 2 + gz * k, st * k + 0.6, st * k + 0.6); }
+        const Rr = C.r; x.strokeStyle = round ? '#6a6f78' : '#9aa0aa'; x.lineCap = 'round'; x.lineJoin = 'round';
+        for (let gx = Math.floor((cx - Rx) / 192); gx <= Math.floor((cx + Rx) / 192); gx++) for (let gz = Math.floor((cz - Rz) / 192); gz <= Math.floor((cz + Rz) / 192); gz++) for (const e of C.eHome.get(gx + ',' + gz) || []) { const w = [0, 15, 13, 11.5, 10, 8.5, 7, 6, 4.5, 0, 6, 2.6, 2.6][Rr.cls[e]]; if (!w) continue; x.lineWidth = Math.max(1, w * k); x.beginPath(); for (let j = Rr.ps[e]; j < Rr.ps[e + 1]; j++) { const [a, b] = T(Rr.v[j * 2], Rr.v[j * 2 + 1]); j === Rr.ps[e] ? x.moveTo(a, b) : x.lineTo(a, b); } x.stroke(); }
+      } else if (urban || (!round && Geo.urban(cx, cz) > 0.2)) { x.fillStyle = '#23262c'; for (let gx = Math.floor((cx - Rx) / BLOCK); gx <= Math.ceil((cx + Rx) / BLOCK); gx++) for (let gz = Math.floor((cz - Rz) / BLOCK); gz <= Math.ceil((cz + Rz) / BLOCK); gz++) { if (!round && Geo.urban(gx * BLOCK, gz * BLOCK) < 0.2) continue; const [a, b] = T(gx * BLOCK + 7, gz * BLOCK + 7); x.fillRect(a, b, (BLOCK - 14) * k, (BLOCK - 14) * k); } }
+      // buildings: a soft drop shadow, then the footprint shaded by height (taller = lighter), with a crisp outline on the big map
+      const bldg = (dx, dz, shade) => G.world.forBoxes(cx - Rx, cz - Rz, cx + Rx, cz + Rz, b => { if (b.bridge) return; const h = b.maxy - b.miny; x.fillStyle = shade ? 'rgba(0,0,0,0.35)' : `hsl(220,${round ? 10 : 12}%,${Math.min(78, 50 + h * 0.35)}%)`;
+        if (b.rings) { x.beginPath(); for (const r of b.rings) for (let i = 0; i < r.length; i += 2) { const [a, c] = T(r[i], r[i + 1]); i ? x.lineTo(a + dx, c + dz) : x.moveTo(a + dx, c + dz); } x.fill('evenodd'); if (!round && !shade && k > 0.5) { x.strokeStyle = 'rgba(255,255,255,0.25)'; x.lineWidth = 1; x.stroke(); } return; }
+        const [a, c] = T(b.minx, b.minz); x.fillRect(a + dx, c + dz, (b.maxx - b.minx) * k, (b.maxz - b.minz) * k); });
+      if (!round) bldg(Math.max(1.5, 3 * k), Math.max(1.5, 3 * k), true); bldg(0, 0, false);
+    }
     const dot = (wx, wz, col, r) => { const [a, b] = T(wx, wz); x.fillStyle = col; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); };
     for (const c of G.ents.cars) if (!c.dead && c !== p.car) dot(c.pos.x, c.pos.z, c.ai === 'cop' ? '#4f8dff' : '#e9edf3', c.ai === 'cop' ? 5 : 3);
     for (const n of G.ents.npcs) if (!n.dead && n.kind !== 'ped') dot(n.pos.x, n.pos.z, n.kind === 'cop' ? '#4f8dff' : '#ff4455', 4);
@@ -342,7 +350,7 @@ export class UI {
       else if (w.level > 0) { x.strokeStyle = (G.realTime || G.time) % 0.6 < 0.3 ? 'rgba(255,60,70,0.55)' : 'rgba(70,120,255,0.55)'; x.lineWidth = 6; x.strokeRect(3, 3, W - 6, H - 6); } }
     if (G.bases) for (const b of G.bases.markers(cx, cz, R * 1.4)) { const [a, c] = T(b.x, b.z); const inR = round ? Math.hypot(a - W / 2, c - H / 2) < W / 2 - 6 : true; const [ax, az] = inR ? [a, c] : [W / 2 + (a - W / 2) / Math.hypot(a - W / 2, c - H / 2) * (W / 2 - 10), H / 2 + (c - H / 2) / Math.hypot(a - W / 2, c - H / 2) * (W / 2 - 10)];
       x.fillStyle = b.cleared ? '#7a8a6a' : b.camp ? '#ff7a3a' : '#e8c040'; x.strokeStyle = '#000'; x.lineWidth = 2; x.beginPath(); x.rect(ax - 6, az - 6, 12, 12); x.fill(); x.stroke(); x.fillStyle = '#000'; x.font = '900 10px system-ui'; x.textAlign = 'center'; x.fillText('★', ax, az + 4);
-      if (!round) { x.font = '600 13px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; const nm = (b.camp ? 'Bandit camp' : 'Military base') + (b.cleared ? ' (cleared)' : ''); x.strokeText(nm, ax, az - 12); x.fillStyle = '#ffe9a0'; x.fillText(nm, ax, az - 12); } }
+      if (!round && k > 0.045) { x.font = '600 13px system-ui'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; const nm = (b.camp ? 'Bandit camp' : 'Military base') + (b.cleared ? ' (cleared)' : ''); x.strokeText(nm, ax, az - 12); x.fillStyle = '#ffe9a0'; x.fillText(nm, ax, az - 12); } }
     if (!round) { // landmark labels
       x.font = '600 13px system-ui'; x.textAlign = 'center';
       for (const L of Landmarks.within(cx, cz, R * 1.2)) { const [a, b] = T(L.x, L.z); if (a < -60 || b < -20 || a > W + 60 || b > H + 20) continue; x.fillStyle = '#ffd24a'; x.beginPath(); x.moveTo(a, b - 9); x.lineTo(a + 6, b); x.lineTo(a, b + 9); x.lineTo(a - 6, b); x.fill(); x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(L.name, a, b - 14); x.fillStyle = '#fff'; x.fillText(L.name, a, b - 14); }
@@ -383,7 +391,7 @@ export class UI {
     const el = $('lmap'), cv = $('lmapC'); this.lm = this.lm || { k: 0.9, ox: 0, oz: 0, ptr: new Map() }; const L = this.lm; L.ox = L.oz = 0;
     if (!L.wired) {
       L.wired = true; const fit = () => { const d = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; L.d = d; }; fit(); addEventListener('resize', fit);
-      const zoom = f => { L.k = clamp(L.k * f, 0.05, 6); };
+      const zoom = f => { L.k = clamp(L.k * f, 0.008, 6); };
       cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); L.ptr.set(e.pointerId, [e.clientX, e.clientY]); });
       cv.addEventListener('pointermove', e => { const q = L.ptr.get(e.pointerId); if (!q) return; if (L.ptr.size === 2) { const o = [...L.ptr.entries()].find(a => a[0] !== e.pointerId)[1], d0 = Math.hypot(q[0] - o[0], q[1] - o[1]), d1 = Math.hypot(e.clientX - o[0], e.clientY - o[1]); zoom(d1 / Math.max(1, d0)); } else { L.ox -= (e.clientX - q[0]) / L.k; L.oz -= (e.clientY - q[1]) / L.k; } L.ptr.set(e.pointerId, [e.clientX, e.clientY]); });
       cv.addEventListener('pointerdown', e => { L.down = [e.clientX, e.clientY]; L.moved = 0; }, true);
@@ -409,7 +417,7 @@ export class UI {
     const air = G.air && G.air.nearestAirport(p.x, p.z), fmt = d => d > 950 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m', esc = t => t.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
     $('lmPlaces').innerHTML = '<h4>FAST TRAVEL</h4>' + L.map(l => `<button data-x="${l.x}" data-z="${l.z}" data-n="${esc(l.name)}">${esc(l.name)}<span>${fmt(l.d)}</span></button>`).join('') + (air && air.d < 60000 ? `<button data-x="${air.x}" data-z="${air.z}" data-n="${esc(air.name)}">✈ ${esc(air.name)}<span>${fmt(air.d)}</span></button>` : '') + (L.length ? '' : '<h4>No landmarks nearby · tap the map to pick a spot</h4>'); }
   // redraw only when the view changes (or twice a second for moving dots): zoomed-out maps are expensive to paint
-  drawLocal() { const L = this.lm, cv = $('lmapC'), x = cv.getContext('2d'), p = G.player, key = [L.k, L.ox, L.oz, cv.width, G.nav.target ? G.nav.target.x : 0].join(','), now = performance.now(); if (key === L.key && now - (L.at || 0) < 500) return; L.key = key; L.at = now; x.setTransform(L.d, 0, 0, L.d, 0, 0); this.paint(x, cv.width / L.d, cv.height / L.d, p.pos.x + L.ox, p.pos.z + L.oz, L.k, false); }
+  drawLocal() { if (!this.tiles) this.tiles = new MapTiles(); if (this.lmMissing) this.lm.at = 0; const L = this.lm, cv = $('lmapC'), x = cv.getContext('2d'), p = G.player, key = [L.k, L.ox, L.oz, cv.width, G.nav.target ? G.nav.target.x : 0].join(','), now = performance.now(); if (key === L.key && now - (L.at || 0) < 500) return; L.key = key; L.at = now; x.setTransform(L.d, 0, 0, L.d, 0, 0); this.paint(x, cv.width / L.d, cv.height / L.d, p.pos.x + L.ox, p.pos.z + L.oz, L.k, false); }
 }
 
 // ---------- globe ----------

@@ -70,6 +70,7 @@ const CSS = `
 #t-jump{border-width:2px!important}
 #t-trav{border-color:var(--hero)!important;color:var(--hero);--glow:var(--hero)}
 #t-fire{border-color:#ff6a5a!important;color:#ff9a8a;--glow:#ff5a4a}
+.intank #t-fire,.intank #t-atk{display:grid!important}.intank #t-aim,.intank #t-wpn{display:none!important}
 .touch #trb{gap:5px}.touch #trb button{width:34px!important;height:34px!important;font-size:16px!important;border-radius:10px}
 #t-use{border-color:#ffd24a!important;color:#ffd24a;animation:usePulse 1.6s ease-in-out infinite}@keyframes usePulse{50%{box-shadow:0 0 16px rgba(255,210,74,.55)}}
 #t-use em{font-size:9.5px}
@@ -87,6 +88,7 @@ const CSS = `
 const LAYOUT = {
   foot: { 't-jump': [0, 0, 84], 't-trav': [1, 180, 70], 't-atk': [1, 134, 66], 't-dodge': [1, 88, 58], 't-use': [2, 170, 58], 't-throw': [2, 146, 52], 't-wpn': [2, 84, 52] },
   armed: { 't-jump': [0, 0, 84], 't-trav': [1, 180, 70], 't-fire': [1, 134, 74], 't-dodge': [1, 88, 58], 't-use': [2, 170, 58], 't-throw': [2, 149, 50], 't-aim': [2, 128, 50], 't-atk': [2, 106, 48], 't-wpn': [2, 84, 52] },
+  tank: { 't-jump': [0, 0, 84], 't-use': [1, 180, 62], 't-fire': [1, 128, 80], 't-atk': [1, 84, 62] },
   car: { 't-jump': [0, 0, 84], 't-use': [1, 180, 64], 't-fire': [1, 134, 70], 't-atk': [1, 88, 56], 't-wpn': [2, 100, 52] },
   air: { 't-jump': [0, 0, 84], 't-boost': [1, 180, 70], 't-fire': [1, 134, 74], 't-flare': [1, 88, 56], 't-use': [2, 172, 50], 't-msl': [2, 148, 58], 't-roll': [2, 122, 54], 't-view': [2, 98, 50] },
 };
@@ -129,7 +131,7 @@ export function installHudV2(UI) {
   let key = '';
   UI.layoutTouch = force => {
     if (!UI.touch) return; const p = G.player; if (!p) return; const W = G.weapons, armed = !!(W && W.current);
-    const mode = p.mode === 'air' && p.craft ? 'air' : p.mode === 'car' ? 'car' : armed ? 'armed' : 'foot', s = clamp(Math.min(innerHeight / 400, innerWidth / 820), 0.74, 1.2);
+    const tank = p.mode === 'car' && p.car && p.car.m && p.car.m.tank, mode = p.mode === 'air' && p.craft ? 'air' : tank ? 'tank' : p.mode === 'car' ? 'car' : armed ? 'armed' : 'foot', s = clamp(Math.min(innerHeight / 400, innerWidth / 820), 0.74, 1.2);
     const k = mode + s.toFixed(2) + innerWidth; if (k === key && !force) return; key = k;
     const L = LAYOUT[mode], cx = 50 * s, cy = 50 * s, R1 = 100 * s, R2 = 176 * s;
     for (const id of ALL) { const b = $(id); if (!b) continue; const q = L[id]; if (!q) { b.style.visibility = 'hidden'; b.style.pointerEvents = 'none'; continue; }
@@ -139,7 +141,9 @@ export function installHudV2(UI) {
     const tb = $('tb'); tb.style.setProperty('--tbw', (cx + R2 + 40 * s) + 'px'); tb.style.setProperty('--tbh', (cy + R2 + 40 * s) + 'px');
     // powers sit in a row along the bottom, just left of the cluster
     const pw = $('powers'), ps = 50 * s; pw.style.setProperty('--pws', ps + 'px'); pw.style.right = `calc(${(cx + R1 + 50 * s + 22)}px + var(--sar))`; pw.style.bottom = `calc(${10}px + var(--sab))`;
-    document.body.classList.toggle('armed', armed);
+    document.body.classList.toggle('armed', armed); document.body.classList.toggle('intank', !!tank);
+    // in a tank its own guns are always live: FIRE is the main cannon, HIT the machine gun
+    UI.btnLabel('t-fire', tank ? 'CANNON' : 'FIRE'); UI.btnLabel('t-atk', tank ? 'MG' : 'HIT');
   };
   addEventListener('resize', () => UI.layoutTouch(true));
 }

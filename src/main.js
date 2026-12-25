@@ -1,4 +1,5 @@
 // Boot, quality presets, the frame loop and travel between places on Earth.
+import { MeshSolids } from './meshsolid.js';
 import { SkyShow } from './skyshow.js';
 import { Specials } from './specials.js';
 import * as THREE from 'three';
@@ -105,7 +106,7 @@ async function boot() {
   addEventListener('resize', () => { pendingResize = true; }); addEventListener('orientationchange', () => setTimeout(() => { pendingResize = true; }, 200));
 
   G.audio = new Audio(); G.fx = new FX(scene); G.vfx = new VFX(scene); G.renderer = renderer; G.sky = new SkySystem(scene, renderer, mobile); G.world = new World(scene, q);
-  G.props = new Props(scene, q); G.ents = new Ents(q); G.wanted = new Wanted(); G.bases = new Bases(); G.nav = new Nav(scene); G.air = new Air(); G.events = new Events(); G.fauna = new Fauna(); G.throwables = new Throwables(); G.specials = new Specials(); G.skyshow = new SkyShow(); G.shop = new Shops(); G.settings = { assist: true }; try { Object.assign(G.settings, JSON.parse(localStorage.getItem('eh.settings')) || {}); } catch (e) { } G.gore = new Gore(); G.progress = new Progress(); G.missions = new Missions(); G.ui = new UI(); installHud(G.ui); installHudV2(G.ui); G.player = new Player(HEROES); G.powers = new Powers(); G.weapons = new Weapons(); G.weapons.select(0);
+  G.props = new Props(scene, q); G.ents = new Ents(q); G.wanted = new Wanted(); G.bases = new Bases(); G.nav = new Nav(scene); G.air = new Air(); G.events = new Events(); G.fauna = new Fauna(); G.throwables = new Throwables(); G.specials = new Specials(); G.meshSolids = new MeshSolids(); G.skyshow = new SkyShow(); G.shop = new Shops(); G.settings = { assist: true }; try { Object.assign(G.settings, JSON.parse(localStorage.getItem('eh.settings')) || {}); } catch (e) { } G.gore = new Gore(); G.progress = new Progress(); G.missions = new Missions(); G.ui = new UI(); installHud(G.ui); installHudV2(G.ui); G.player = new Player(HEROES); G.powers = new Powers(); G.weapons = new Weapons(); G.weapons.select(0);
   if (qs.get('t')) G.sky.timeOffset = +qs.get('t');
 
   G.setHero = i => { G.player.setHero(i); G.ui.setHero(HEROES[i], i); G.weapons && G.weapons.attachModel(G.weapons.current); };
@@ -153,11 +154,15 @@ async function boot() {
     setTimeout(() => {
       const p = G.player; if (p.craft) p.exitCraft(true); if (p.car) p.exitCar(true);
       G.world.loadAll(x, z);
-      const roofAt = (x2, z2) => { let y = Math.max(Geo.height(x2, z2), 0) + 0.2; G.world.forBoxes(x2 - 0.6, z2 - 0.6, x2 + 0.6, z2 + 0.6, b => { if (b.maxy > y - 2) y = Math.max(y, b.maxy + 0.2); }); return y; };
-      let tx = x, tz = z, y = roofAt(x, z), ok = y < 4 && Geo.height(x, z) > -0.5;
+      // clear of buildings, landmarks and street clutter by a body width, on dry street-level ground
+      const gAt = (x2, z2) => Math.max(G.world.groundAt(x2, z2), 0);
+      const roofAt = (x2, z2) => { const g = gAt(x2, z2); let y = g + 0.05; G.world.forBoxes(x2 - 1.2, z2 - 1.2, x2 + 1.2, z2 + 1.2, b => { if (b.maxy > g + 0.5 && b.miny < g + 2.5) y = Math.max(y, b.maxy + 50); });
+        if (G.meshSolids) { const tp = new THREE.Vector3(x2, g, z2), tv = new THREE.Vector3(), o = {}; G.meshSolids.collide(tp, 0.9, 1.8, tv, o); if (Math.hypot(tp.x - x2, tp.z - z2) > 0.05 || tp.y > g + 0.5) y = g + 50; } return y; };
+      const okAt = (x2, z2, yy) => yy < gAt(x2, z2) + 1 && Geo.height(x2, z2) > -0.5 && G.world.groundAt(x2, z2) > -0.3;
+      let tx = x, tz = z, y = roofAt(x, z), ok = okAt(x, z, y);
       // never inside a building or in the river: spiral out to the nearest open street
-      for (let r = 6; !ok && r < 320; r += 6) for (let a = 0; a < 16 && !ok; a++) { const xx = x + Math.sin(a / 16 * 6.283) * r, zz = z + Math.cos(a / 16 * 6.283) * r, yy = roofAt(xx, zz); if (yy < 4 && Geo.height(xx, zz) > -0.5 && (!City.inside(xx, zz) || City.maskAt(xx, zz) !== 0)) { tx = xx; tz = zz; y = yy; ok = true; } }
-      p.teleport(tx, tz, G.world.groundAt ? Math.max(y, G.world.groundAt(tx, tz)) : y); p.camYaw = Math.atan2(x - tx, z - tz) || p.camYaw;
+      for (let r = 6; !ok && r < 320; r += 6) for (let a = 0; a < 16 && !ok; a++) { const xx = x + Math.sin(a / 16 * 6.283) * r, zz = z + Math.cos(a / 16 * 6.283) * r, yy = roofAt(xx, zz); if (okAt(xx, zz, yy) && (!City.inside(xx, zz) || City.maskAt(xx, zz) !== 0)) { tx = xx; tz = zz; y = yy; ok = true; } }
+      p.teleport(tx, tz, ok ? y : G.world.surfaceAt(tx, tz, 1e9) + 0.1); if (G.ents) G.ents.refillN = 40; p.camYaw = Math.atan2(x - tx, z - tz) || p.camYaw;
       if (G.nav) G.nav.clear(); G.ui.toast('Fast travelled', name || 'Dropped pin', { col: '#5ac8ff' }); G.audio.ping && G.audio.ping(p.pos);
       setTimeout(() => { fade.style.opacity = 0; }, 120); persist();
     }, 280);
@@ -208,7 +213,7 @@ async function boot() {
     if (G.hitStop && G.state === 'play') { if (composer) composer.render(); else renderer.render(scene, camera); return; }
     G.time += dt; const I = G.input; G.ui.poll();
     if (G.state === 'title') { G.warmStep(); I.mx = I.my = 0; I.lookX = dt * 0.12; I.lookY = (0.12 - G.player.camPitch) * dt; for (const k in I.hit) I.hit[k] = false; }
-    G.player.update(dt); G.weapons.update(dt); G.powers.update(dt); G.ents.update(dt); G.bases.update(dt); G.nav.update(dt); G.air.update(dt); G.events.update(dt); G.fauna.update(dt); G.throwables.update(dt); G.specials.update(dt); G.skyshow.update(dt); G.shop.update(dt); if (G.state === 'play') G.missions.update(dt); G.wanted.update(dt); G.props.update(dt); Landmarks.update(dt);
+    G.player.update(dt); G.weapons.update(dt); G.powers.update(dt); G.ents.update(dt); G.bases.update(dt); G.nav.update(dt); G.air.update(dt); G.events.update(dt); G.fauna.update(dt); G.throwables.update(dt); G.specials.update(dt); G.meshSolids.update(dt); G.skyshow.update(dt); G.shop.update(dt); if (G.state === 'play') G.missions.update(dt); G.wanted.update(dt); G.props.update(dt); Landmarks.update(dt);
     G.world.update(G.player.pos.x, G.player.pos.z, mobile ? 4 : 5); G.sky.cityGlow = City.inside(G.player.pos.x, G.player.pos.z) ? 1 : Geo.urban(G.player.pos.x, G.player.pos.z); G.sky.update(dt, camera); G.world.setLighting(G.sky.night, G.powers.blackoutT > 0); setVehicleLights(G.sky.night);
     G.fx.update(dt); G.vfx.update(dt); G.gore.update(dt); G.audio.frame(dt); if (G.state === 'play') { G.ui.frame(dt); G.ui.missionFrame(); }
     I.lookX = I.lookY = 0; for (const k in I.hit) I.hit[k] = false;

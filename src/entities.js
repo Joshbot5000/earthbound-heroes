@@ -437,7 +437,7 @@ export class Ents {
   update(dt) {
     const pl = G.player.pos, real = City.inside(pl.x, pl.z, -50), urban = real || G.world.isRoadChunk(pl.x, pl.z);
     this.spawnT -= dt;
-    if (this.spawnT <= 0) {
+    for (let rep = this.refillN > 0 ? 12 : 1; rep > 0; rep--) if (this.spawnT <= 0 || this.refillN > 0) { if (this.refillN > 0) this.refillN--;
       this.spawnT = 0.25;
       const traffic = this.cars.filter(c => c.ai === 'traffic' || c.ai === 'road').length, peds = this.npcs.filter(n => n.kind === 'ped').length;
       if (urban && traffic < this.q.cars * (real ? 2.0 : 1.4)) { const s = real ? this.cityRoadSpot(60, 180) : this.roadSpot(70, 190); if (s) this.addCar(this.carType(), PAINT[Math.random() * PAINT.length | 0], false, s); }

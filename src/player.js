@@ -42,7 +42,7 @@ export class Player {
     G.scene.remove(old.root); for (const m of old.mats || []) m.dispose(); this.rigs[i] = r; this.rig = r; r.root.visible = this.mode === 'foot'; G.weapons.attachModel(G.weapons.current);
   }
   get eye() { return _d.copy(this.pos).setY(this.pos.y + 1.5); }
-  teleport(x, z, y) { this.removeChute && this.canopy && this.removeChute(); this.pos.set(x, y ?? Math.max(Geo.height(x, z), 0) + 0.2, z); this.vel.set(0, 0, 0); this.endSwing(false); this.zip = null; if (this.car) this.exitCar(true); this.camT.copy(this.pos); }
+  teleport(x, z, y) { this.removeChute && this.canopy && this.removeChute(); this.pos.set(x, y ?? Math.max(Geo.height(x, z), 0) + 0.2, z); this.vel.set(0, 0, 0); this.endSwing(false); this.zip = null; if (this.car) this.exitCar(true); this.wall = null; this.wallT = 0; this.mantleT = 0; this.landT = 0; this.fallV = 0; this.chutePending = false; this.chuteOn = false; this.grounded = true; this.camT.copy(this.pos); }
   aim(max = 160) {                       // where the centre of the screen is pointing
     const c = G.camera; c.getWorldDirection(_a); G.world.raycast(c.position, _a, max + 8, hit);
     return { point: new THREE.Vector3(hit.x, hit.y, hit.z), dir: _a.clone(), hit: hit.hit, nx: hit.nx, ny: hit.ny, nz: hit.nz, box: hit.box };

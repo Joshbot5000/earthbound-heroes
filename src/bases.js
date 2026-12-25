@@ -8,7 +8,7 @@ import { Geo, CH } from './geo.js';
 import { City } from './city.js';
 import { makeFighter } from './aircraft.js';
 
-const CELL = 2700, CAMP = 1600, BH = 135, M = 111320, _v = new THREE.Vector3();
+const CELL = 16000, CAMP = 9000, BH = 135, M = 111320, _v = new THREE.Vector3();
 let mats = null;
 function MATS() {
   if (mats) return mats;
@@ -29,14 +29,14 @@ export class Bases {
   site(i, j, camp) { const k = Geo.ox + ',' + Geo.oz + ':' + (camp ? 'c' : 'b') + i + ',' + j; if (!this._sc || this._sco !== Geo.ox + ',' + Geo.oz) { this._sc = new Map(); this._sco = Geo.ox + ',' + Geo.oz; } if (this._sc.has(k)) return this._sc.get(k); const r = this.site0(i, j, camp); this._sc.set(k, r); return r; }
   reservedAt(x, z) { for (const s of this.sitesNear(x, z, 800)) { if (s.camp ? Math.hypot(x - s.x, z - s.z) < 22 : Math.abs(x - s.x) < BH + 30 && Math.abs(z - s.z) < BH + 30) return true; if (!s.camp && Math.abs(x - s.x) < 22 && z > s.z + BH && z < s.z + BH + 700) return true; } return false; }
   site0(i, j, camp) {
-    const cell = camp ? CAMP : CELL, h = hash2(i, j, camp ? 457 : 991); if (h > (camp ? 0.13 : 0.62)) return null;
+    const cell = camp ? CAMP : CELL, h = hash2(i, j, camp ? 457 : 991); if (h > (camp ? 0.45 : 0.6)) return null;
     const lat = -(j + 0.2 + hash2(i, j, camp ? 23 : 17) * 0.6) * cell / M, lon = (i + 0.2 + hash2(i, j, camp ? 41 : 31) * 0.6) * cell / (M * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
     const x = lon * M * Geo.cosB - Geo.ox * CH, z = -lat * M - Geo.oz * CH;
     if (Math.abs(x) > 40000 || Math.abs(z) > 40000) return null;
     if (camp && G.air && G.air.markers(x, z, 2200).length) return null;
     if (!camp && G.air && G.air.markers(x, z, 2500).length) return null;
-    if (City.active && City.inside(x, z, camp ? 600 : 900)) return null;
-    const g = Geo.height(x, z); if (g < 2 || Geo.urban(x, z) > 0.12) return null;
+    if (City.active && City.inside(x, z, camp ? 2500 : 3500)) return null;
+    const g = Geo.height(x, z); if (g < 2 || Geo.urban(x, z) > 0.02 || Geo.urban(x + 1500, z) > 0.05 || Geo.urban(x - 1500, z) > 0.05 || Geo.urban(x, z + 1500) > 0.05 || Geo.urban(x, z - 1500) > 0.05) return null;
     // flat enough for a compound
     for (const [dx, dz] of (camp ? [[30, 0], [-30, 0], [0, 30], [0, -30]] : [[BH, 0], [-BH, 0], [0, BH], [0, -BH], [BH, BH], [-BH, -BH]])) if (Math.abs(Geo.height(x + dx, z + dz) - g) > (camp ? 9 : 14)) return null;
     return { key: (camp ? 'c' : '') + i + ',' + j, x, z, g, camp };
@@ -93,7 +93,7 @@ export class Bases {
     box(0.15, 14, 0.15, m.post, 0, 0, H - 10, 0, false);
     for (const [mat, list] of parts) { const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.castShadow = mesh.receiveShadow = mat !== m.fence; g.add(mesh); }
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.0, 8, 1), new THREE.MeshStandardMaterial({ color: 0x4a5a3a, side: THREE.DoubleSide })); flag.position.set(1.75, 13, H - 10); g.add(flag);
-    g.position.set(s.x, s.g, s.z); G.scene.add(g); for (const b of solids) G.world.dyn.push(b);
+    g.position.set(s.x, s.g, s.z); G.scene.add(g); G.meshSolids && G.meshSolids.add(g); for (const b of solids) G.world.dyn.push(b);
     // the garrison: guards, tower lookouts, a squad on the range; armour and trucks in the motor pool; a patrol jeep
     const units = [], cars = [], range = [];
     if (!this.cleared.has(s.key)) {
@@ -146,7 +146,7 @@ export class Bases {
     for (let i = 0; i < 6; i++) put(new THREE.BoxGeometry(1.1, 1.1, 1.1), wood, -6 + (i % 3) * 1.2, 0.55 + (i > 2 ? 1.1 : 0), 6);
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; put(new THREE.CylinderGeometry(0.12, 0.12, 1.4, 6).rotateZ(Math.PI / 2), wood, Math.cos(a) * 0.6, 0.15, Math.sin(a) * 0.6, a); }
     for (const [mat, list] of parts) { const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh); }
-    g.position.set(s.x, s.g, s.z); G.scene.add(g);
+    g.position.set(s.x, s.g, s.z); G.scene.add(g); G.meshSolids && G.meshSolids.add(g);
     const units = [], cars = [];
     if (!this.cleared.has(s.key)) {
       for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, n = G.ents.addNPC('thug', s.x + Math.cos(a) * 4, s.z + Math.sin(a) * 4, i === 0); n.gun = true; G.weapons.armNPC(n); n.state = 'idle'; n.base = s.key; units.push(n); }
@@ -165,6 +165,9 @@ export class Bases {
     if (this.t <= 0) {
       this.t = 1.5; const near = this.sitesNear(p.x, p.z, 1300), keys = new Set(near.map(s => s.key));
       for (const [k, B] of this.live) if (!keys.has(k) || Math.hypot(B.s.x - p.x, B.s.z - p.z) > 1500) { this.drop(B); this.live.delete(k); }
+      // flatten the land under each compound (and the flight line outside the gate) before it is built
+      for (const s of near) { let ch = false; if (s.camp) ch = Geo.addPad(s.key, s.x - 32, s.z - 32, s.x + 32, s.z + 32, s.g, 40); else { ch = Geo.addPad(s.key, s.x - BH - 20, s.z - BH - 20, s.x + BH + 20, s.z + BH + 20, s.g, 70); ch = Geo.addPad(s.key + 'r', s.x - 34, s.z + BH, s.x + 34, s.z + BH + 720, s.g, 50) || ch; }
+        if (ch) G.world.reground(s.x - BH - 100, s.z - BH - 100, s.x + BH + 100, s.z + BH + 800); }
       for (const s of near) if (!this.live.has(s.key) && Math.hypot(s.x - p.x, s.z - p.z) < 900) this.live.set(s.key, this.build(s));
       const closest = near.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
       if (closest && closest.key !== this.near && !this.cleared.has(closest.key) && Math.hypot(closest.x - p.x, closest.z - p.z) < 500) { this.near = closest.key; G.ui.toast(closest.camp ? 'Bandit camp nearby' : 'Military base nearby', closest.camp ? 'Armed and hostile' : 'Restricted area · fighter jets on the flight line'); }

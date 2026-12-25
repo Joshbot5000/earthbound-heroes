@@ -408,6 +408,8 @@ export class World {
     for (const s of this.surfs) if (x > s.minx && x < s.maxx && z > s.minz && z < s.maxz) { const t = surfTop(s, x, z); if (t > g && t <= lim) g = t; }
     return g;
   }
+  // the terrain changed under this area (a base pad): rebuild the ground meshes there on the next update
+  reground(x0, z0, x1, z1) { for (const ch of this.chunks.values()) { if (ch.x0 + CH < x0 || ch.x0 > x1 || ch.z0 + CH < z0 || ch.z0 > z1) continue; if (ch.ground) this.dropGround(ch); } this.cc = { x: NaN, z: NaN }; if (this.farK !== undefined) this.farK = null; }
   dropGround(ch) {
     if (ch.ground) { this.scene.remove(ch.ground); ch.ground.geometry.dispose(); ch.ground = null; ch.hgt = null; }
     for (const m of ch.extra) { this.scene.remove(m); m.geometry.dispose(); } ch.extra.length = 0;
@@ -440,7 +442,7 @@ export class World {
       }
       if (!ch.built) {
         ch.built = true; ch.farMesh = r > 3; ch.bmesh = this.buildBuildings(ch, ch.farMesh); if (ch.bmesh) this.scene.add(ch.bmesh);
-        for (const L of ch.marks) { if (!L.group) L.group = L.build(); this.scene.add(L.group); }
+        for (const L of ch.marks) { if (!L.group) L.group = L.build(); this.scene.add(L.group); G.meshSolids && G.meshSolids.add(L.group); }
         if (ch.orbs.length) this.buildOrbs(ch);
       }
       if (r <= Rg && !ch.ground) this.buildGround(ch);
@@ -509,6 +511,7 @@ export class World {
     // landmark surfaces: feet never end up below anything drawn underfoot
     for (const s of this.surfs) if (p.x > s.minx && p.x < s.maxx && p.z > s.minz && p.z < s.maxz) { const t = surfTop(s, p.x, p.z);
       if (t > p.y - 0.03 && t < p.y + 0.75 + Math.max(0, -v.y) * 0.035 && v.y <= 0.5) { p.y = t; if (v.y < 0) v.y = 0; out.grounded = true; } }
+    if (G.meshSolids) G.meshSolids.collide(p, r, h, v, out);
     if (G.props && !noProps) G.props.collide(p, r, h, v, out);
     if (!noProps) this.collideVehicles(p, r, h, v, out);
     const g = this.groundAt(p.x, p.z);
